@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-#[derive(Clone, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, ValueEnum)]
 pub enum Mode {
     /// Cherry-pick le commit HEAD sur chaque branche cible
     Cherry,
@@ -17,9 +17,9 @@ pub enum Mode {
 
 #[derive(Args, Debug)]
 pub struct MrFanoutArgs {
-    /// Strategie de propagation
-    #[arg(value_enum, short, long, default_value = "cherry")]
-    pub mode: Mode,
+    /// Strategie de propagation (defaut: patch si le worktree a des modifications, sinon cherry)
+    #[arg(value_enum, short, long)]
+    pub mode: Option<Mode>,
     /// Base du range (mode range uniquement)
     #[arg(long, default_value = "HEAD~1")]
     pub from: String,
@@ -118,6 +118,12 @@ pub fn run(args: MrFanoutArgs) {
         None => die("HEAD detached, abort. Switch sur une branche d'abord."),
     };
     println!("{} {}", "current:  ".dimmed(), original_branch.cyan());
+
+    let dirty = !is_worktree_clean();
+    let mode = pick_mode(args.mode, args.commit.is_some(), dirty);
+    if !matches!(mode, Mode::Patch) && dirty {
+        die("Working tree dirty. Commit/stash d'abord, ou utilisez --mode patch.");
+    }
 
     let pattern_str = args.pattern.as_deref().unwrap_or(DEFAULT_PATTERN);
     let pattern = match Regex::new(pattern_str) {
@@ -225,21 +231,60 @@ pub fn run(args: MrFanoutArgs) {
         })
         .collect();
 
+    // Capture du changement : sert au test a blanc, et a l'application en mode patch
+    let head_sha = match &args.commit {
+        Some(sha) => git_rev_parse(sha).unwrap_or_else(|_| die(&format!("commit introuvable: {}", sha))),
+        None => git_rev_parse("HEAD").unwrap_or_else(|_| die("git rev-parse HEAD a echoue")),
+    };
+    let from_sha = if matches!(mode, Mode::Range) {
+        match git_rev_parse(&args.from) {
+            Ok(s) => Some(s),
+            Err(e) => die(&format!("git rev-parse {} a echoue: {}", args.from, e)),
+        }
+    } else {
+        None
+    };
+    let patch = match (mode, &args.commit) {
+        (Mode::Patch, None) => capture_worktree_patch(),
+        (Mode::Range, _) => capture_diff_patch(from_sha.as_deref().unwrap(), &head_sha),
+        _ => capture_diff_patch(&format!("{}^", head_sha), &head_sha),
+    };
+    let patch_path = patch.unwrap_or_else(|e| die(&e));
+
+    // Test a blanc : chaque cible recoit le patch dans un index temporaire
+    let checks: Vec<Option<Result<(), String>>> = resolved
+        .iter()
+        .map(|(t, b)| {
+            let base = if args.update { b.as_deref()? } else { t.as_str() };
+            Some(dry_apply(&patch_path, &format!("origin/{}", base)))
+        })
+        .collect();
+
     println!();
     println!("{}", "─".repeat(60).dimmed());
     if !title.is_empty() {
         println!("{} {}", "title:".dimmed(), title.bold());
         println!("{} {}", "slug: ".dimmed(), slug.cyan());
     }
-    println!("{} {}", "mode: ".dimmed(), format!("{:?}", args.mode).to_lowercase().cyan());
+    let why = match (args.mode, mode) {
+        (Some(_), _) => "",
+        (None, Mode::Patch) => " (auto : modifications non commitees)",
+        (None, _) => " (auto)",
+    };
+    println!("{} {}{}", "mode: ".dimmed(), format!("{:?}", mode).to_lowercase().cyan(), why.dimmed());
     if let Some(sha) = &args.commit {
         println!("{} {}", "commit:".dimmed(), sha.cyan());
     }
-    if matches!(args.mode, Mode::Range) {
+    if matches!(mode, Mode::Range) {
         println!("{} {}", "from: ".dimmed(), args.from.cyan());
     }
+    let files = patch_files(&patch_path);
+    println!("{} {} fichier(s)", "diff: ".dimmed(), files.len());
+    for f in &files {
+        println!("        {}", f.dimmed());
+    }
     println!("{}", "─".repeat(60).dimmed());
-    for (t, branch_opt) in &resolved {
+    for ((t, branch_opt), check) in resolved.iter().zip(&checks) {
         if args.update {
             match branch_opt {
                 Some(b) => println!(
@@ -260,15 +305,46 @@ pub fn run(args: MrFanoutArgs) {
             );
             println!("    {} {}", "MR:".dimmed(), mr_title.bold());
         }
+        match check {
+            Some(Ok(())) => println!("    {} {}", "✔".green(), "s'applique".dimmed()),
+            Some(Err(e)) => println!("    {} {}", "✘".red(), format!("conflit : {}", e).red()),
+            None => {}
+        }
     }
     println!("{}", "─".repeat(60).dimmed());
 
+    let mut outcomes: Vec<Outcome> = Vec::new();
+    let mut runnable: Vec<(String, Option<String>)> = Vec::new();
+    for ((t, b), check) in resolved.into_iter().zip(checks) {
+        match check {
+            Some(Err(e)) => outcomes.push(Outcome {
+                target: t,
+                branch: b.unwrap_or_default(),
+                status: StepStatus::Skipped,
+                message: format!("conflit au test a blanc : {}", e),
+            }),
+            _ => runnable.push((t, b)),
+        }
+    }
+    let excluded = outcomes.len();
+
     if args.dry_run {
+        let _ = std::fs::remove_file(&patch_path);
         println!("{} dry-run, rien execute", "·".dimmed());
         return;
     }
+    if runnable.iter().all(|(_, b)| b.is_none()) {
+        let _ = std::fs::remove_file(&patch_path);
+        die("aucune cible compatible.");
+    }
 
-    if !confirm("Continuer ?", true) {
+    let question = if excluded > 0 {
+        format!("Continuer sur les {} branche(s) compatible(s) ?", runnable.len())
+    } else {
+        "Continuer ?".to_string()
+    };
+    if !confirm(&question, true) {
+        let _ = std::fs::remove_file(&patch_path);
         println!("{}", "annule".dimmed());
         return;
     }
@@ -284,28 +360,8 @@ pub fn run(args: MrFanoutArgs) {
         }
     }
 
-    // Mode patch : capturer le diff
-    // - --commit + --mode patch : diff du commit specifique (pas besoin de toucher le worktree)
-    // - --mode patch seul        : diff du worktree (staged + untracked)
-    let patch_path = if matches!(args.mode, Mode::Patch) {
-        let p = match &args.commit {
-            Some(sha) => capture_commit_patch(sha),
-            None => capture_worktree_patch(),
-        };
-        match p {
-            Ok(p) => p,
-            Err(e) => die(&e),
-        }
-    } else {
-        // Cherry/range : working dir doit etre clean
-        if !is_worktree_clean() {
-            die("Working tree dirty. Commit/stash d'abord, ou utilisez --mode patch.");
-        }
-        PathBuf::new()
-    };
-
     // Stash uniquement pour le patch worktree (pas pour commit patch ni cherry/range)
-    let stashed = if matches!(args.mode, Mode::Patch) && args.commit.is_none() {
+    let stashed = if matches!(mode, Mode::Patch) && args.commit.is_none() {
         match stash_worktree() {
             Ok(b) => b,
             Err(e) => die(&e),
@@ -314,26 +370,7 @@ pub fn run(args: MrFanoutArgs) {
         false
     };
 
-    // Capture le SHA HEAD pour cherry-pick (avant tout switch)
-    let head_sha = match &args.commit {
-        Some(sha) => git_rev_parse(sha).unwrap_or_else(|_| die(&format!("commit introuvable: {}", sha))),
-        None => git_rev_parse("HEAD").unwrap_or_else(|_| die("git rev-parse HEAD a echoue")),
-    };
-    let from_sha = if matches!(args.mode, Mode::Range) {
-        match git_rev_parse(&args.from) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                let _ = restore_state(&original_branch, stashed);
-                die(&format!("git rev-parse {} a echoue: {}", args.from, e));
-            }
-        }
-    } else {
-        None
-    };
-
-    let mut outcomes: Vec<Outcome> = Vec::new();
-
-    for (target, branch_opt) in &resolved {
+    for (target, branch_opt) in &runnable {
         let new_branch = match branch_opt {
             Some(b) => b.clone(),
             None => {
@@ -360,6 +397,7 @@ pub fn run(args: MrFanoutArgs) {
             target,
             &new_branch,
             &args,
+            mode,
             &provider,
             &patch_path,
             &head_sha,
@@ -380,9 +418,7 @@ pub fn run(args: MrFanoutArgs) {
     if let Err(e) = restore_state(&original_branch, stashed) {
         eprintln!("{} {}", "✘".red(), e);
     }
-    if matches!(args.mode, Mode::Patch) {
-        let _ = std::fs::remove_file(&patch_path);
-    }
+    let _ = std::fs::remove_file(&patch_path);
 
     // Summary
     println!();
@@ -436,6 +472,7 @@ fn process_target(
     target: &str,
     new_branch: &str,
     args: &MrFanoutArgs,
+    mode: Mode,
     provider: &Provider,
     patch_path: &std::path::Path,
     head_sha: &str,
@@ -482,7 +519,7 @@ fn process_target(
     }
 
     // 3. Apply changes
-    let apply_result = match args.mode {
+    let apply_result = match mode {
         Mode::Cherry => apply_cherry(head_sha),
         Mode::Range => apply_range(from_sha.unwrap(), head_sha),
         Mode::Patch => apply_patch(patch_path, title),
@@ -493,7 +530,11 @@ fn process_target(
         let _ = run_cmd("git", &["cherry-pick", "--abort"]);
         let _ = run_cmd("git", &["am", "--abort"]);
         let _ = run_cmd("git", &["reset", "--hard", "HEAD"]);
-        // Switch back se fait par restore_state, mais on doit jeter la branche cassee
+        // Jette la branche cassee (en update, la branche vit sur origin : on la garde)
+        if !args.update {
+            let _ = run_cmd("git", &["switch", "--detach"]);
+            let _ = run_cmd("git", &["branch", "-D", new_branch]);
+        }
         return Outcome {
             target: target.into(),
             branch: new_branch.into(),
@@ -615,47 +656,104 @@ fn apply_patch(patch_path: &std::path::Path, title: &str) -> Result<(), String> 
     Ok(())
 }
 
-/// Capture le diff d'un commit specifique: git diff <sha>^ <sha> --binary
-fn capture_commit_patch(sha: &str) -> Result<PathBuf, String> {
-    let parent = format!("{}^", sha);
+/// Capture `git diff <from> <to> --binary` dans un fichier temporaire.
+fn capture_diff_patch(from: &str, to: &str) -> Result<PathBuf, String> {
     let r = Command::new("git")
-        .args(["diff", &parent, sha, "--binary"])
+        .args(["diff", from, to, "--binary"])
         .output()
         .map_err(|e| format!("git diff: {}", e))?;
     if !r.status.success() {
         return Err(String::from_utf8_lossy(&r.stderr).to_string());
     }
     if r.stdout.is_empty() {
-        return Err(format!("commit {} ne contient aucun changement", &sha[..8]));
+        return Err(format!("aucun changement entre {} et {}", short(from), short(to)));
     }
+    write_patch(&r.stdout)
+}
+
+/// Capture le diff du worktree (suivis + non suivis) sans toucher l'index de l'utilisateur.
+fn capture_worktree_patch() -> Result<PathBuf, String> {
+    let index = TempIndex::new("capture");
+    index.git(&["read-tree", "HEAD"])?;
+    index.git(&["add", "--all"])?;
+    let out = index.git(&["diff", "--cached", "HEAD", "--binary"])?;
+    if out.is_empty() {
+        return Err("aucun changement dans le worktree".into());
+    }
+    write_patch(&out)
+}
+
+fn write_patch(bytes: &[u8]) -> Result<PathBuf, String> {
     let path = std::env::temp_dir().join(format!("mr-fanout-{}.patch", std::process::id()));
-    std::fs::write(&path, &r.stdout).map_err(|e| format!("write patch: {}", e))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("write patch: {}", e))?;
     Ok(path)
 }
 
-fn capture_worktree_patch() -> Result<PathBuf, String> {
-    // Stage tout (y compris untracked) pour obtenir un diff complet, puis unstage.
-    // Les fichiers restent intacts sur disque apres git reset HEAD.
-    let add_r = run_cmd("git", &["add", "--all"]);
-    if !add_r.ok {
-        return Err(format!("git add: {}", add_r.stderr.trim()));
+fn short(rev: &str) -> &str {
+    &rev[..rev.len().min(8)]
+}
+
+/// Applique le patch (3-way, comme le vrai passage) sur `base` dans un index jetable.
+/// Err porte les fichiers en conflit.
+fn dry_apply(patch_path: &std::path::Path, base: &str) -> Result<(), String> {
+    let index = TempIndex::new("check");
+    index.git(&["read-tree", base])?;
+    if index.git(&["apply", "--cached", "--3way", patch_path.to_str().unwrap()]).is_ok() {
+        return Ok(());
     }
-    let diff_r = Command::new("git")
-        .args(["diff", "--cached", "HEAD", "--binary"])
-        .output()
-        .map_err(|e| format!("git diff: {}", e));
-    // Toujours unstager, meme en cas d'erreur
-    let _ = run_cmd("git", &["reset", "HEAD"]);
-    let diff_r = diff_r?;
-    if !diff_r.status.success() {
-        return Err(String::from_utf8_lossy(&diff_r.stderr).to_string());
+    let unmerged = index.git(&["ls-files", "-u"]).unwrap_or_default();
+    let mut files: Vec<String> = String::from_utf8_lossy(&unmerged)
+        .lines()
+        .filter_map(|l| l.split('\t').nth(1).map(String::from))
+        .collect();
+    files.dedup();
+    if files.is_empty() {
+        Err("le patch ne s'applique pas".into())
+    } else {
+        Err(files.join(", "))
     }
-    if diff_r.stdout.is_empty() {
-        return Err("aucun changement dans le worktree".into());
+}
+
+/// Fichiers touches par le patch, avec leurs lignes ajoutees/retirees.
+fn patch_files(patch_path: &std::path::Path) -> Vec<String> {
+    let r = run_cmd("git", &["apply", "--numstat", patch_path.to_str().unwrap()]);
+    r.stdout
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.splitn(3, '\t');
+            let (a, d, f) = (it.next()?, it.next()?, it.next()?);
+            Some(if a == "-" { format!("{} (binaire)", f) } else { format!("{} +{} -{}", f, a, d) })
+        })
+        .collect()
+}
+
+/// Index git jetable, hors du depot (un fichier dans le worktree finirait dans le patch).
+struct TempIndex(PathBuf);
+
+impl TempIndex {
+    fn new(tag: &str) -> Self {
+        TempIndex(std::env::temp_dir().join(format!("mr-fanout-{}-{}.index", std::process::id(), tag)))
     }
-    let path = std::env::temp_dir().join(format!("mr-fanout-{}.patch", std::process::id()));
-    std::fs::write(&path, &diff_r.stdout).map_err(|e| format!("write patch: {}", e))?;
-    Ok(path)
+
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let o = Command::new("git")
+            .args(args)
+            .env("GIT_INDEX_FILE", &self.0)
+            .output()
+            .map_err(|e| format!("git: {}", e))?;
+        if o.status.success() {
+            Ok(o.stdout)
+        } else {
+            Err(String::from_utf8_lossy(&o.stderr).trim().to_string())
+        }
+    }
+}
+
+impl Drop for TempIndex {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(self.0.with_extension("index.lock"));
+    }
 }
 
 fn stash_worktree() -> Result<bool, String> {
@@ -931,6 +1029,11 @@ fn select_targets_interactive(candidates: &[String]) -> Option<Vec<String>> {
 
 /// Derive le label d'environnement depuis le nom de branche cible.
 /// Ex: devaz2 → DEV-UNSTABLE, qlfaz-b → QLF-B, ppaz → PREPROD
+/// Sans --mode explicite : patch s'il y a des modifications non commitees (et pas de --commit), sinon cherry.
+fn pick_mode(explicit: Option<Mode>, commit_given: bool, dirty: bool) -> Mode {
+    explicit.unwrap_or(if dirty && !commit_given { Mode::Patch } else { Mode::Cherry })
+}
+
 fn env_label(branch: &str) -> String {
     if branch == "devaz2" {
         return "DEV-UNSTABLE".into();
@@ -1163,5 +1266,13 @@ mod tests {
         assert!(!re.is_match("prd-old"));
         assert_eq!(env_label("prd"), "PROD");
         assert_eq!(env_label("pprd"), "PREPROD");
+    }
+
+    #[test]
+    fn mode_follows_the_worktree_unless_explicit() {
+        assert_eq!(pick_mode(None, false, true), Mode::Patch);
+        assert_eq!(pick_mode(None, false, false), Mode::Cherry);
+        assert_eq!(pick_mode(None, true, true), Mode::Cherry);
+        assert_eq!(pick_mode(Some(Mode::Range), false, true), Mode::Range);
     }
 }

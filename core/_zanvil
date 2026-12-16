@@ -357,10 +357,10 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (mr-fanout)
 _arguments "${_arguments_options[@]}" : \
-'-m+[Strategie de propagation]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'-m+[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
-'--mode=[Strategie de propagation]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'--mode=[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
 '--from=[Base du range (mode range uniquement)]:FROM:_default' \
