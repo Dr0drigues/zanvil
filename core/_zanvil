@@ -357,10 +357,10 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (mr-fanout)
 _arguments "${_arguments_options[@]}" : \
-'-m+[Strategie de propagation]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'-m+[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
-'--mode=[Strategie de propagation]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'--mode=[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
 '--from=[Base du range (mode range uniquement)]:FROM:_default' \
@@ -373,7 +373,7 @@ patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaqu
 '--description-file=[Description depuis un fichier]:PATH:_default' \
 '--branch-prefix=[Prefix custom du nom de branche (default\: git config user.name slugifie)]:BRANCH_PREFIX:_default' \
 '--commit=[SHA d'\''un commit specifique a cherry-picker (defaut\: HEAD en mode cherry)]:SHA:_default' \
-'--pattern=[Pattern regex custom pour la detection des branches d'\''env (defaut\: devaz2|devaz|dev|qlfaz(-\[a-z\]+)?|qlf(-\[a-z\]+)?|ppaz|pprd|prodaz|prod)]:PATTERN:_default' \
+'--pattern=[Pattern regex custom pour la detection des branches d'\''env (defaut\: devaz2|devaz|dev|qlfaz(-\[a-z\]+)?|qlf(-\[a-z\]+)?|ppaz|pprd|prodaz|prod|prd)]:PATTERN:_default' \
 '--all[Selectionner toutes les branches matching sans prompt]' \
 '--no-push[Ne pas push, uniquement creer les branches localement]' \
 '--no-mr[Push sans creer de MR]' \

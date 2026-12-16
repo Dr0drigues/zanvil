@@ -14,7 +14,7 @@
 
 zanvil-mr-fanout() {
     if ! command -v zanvil &>/dev/null; then
-        _ui_msg_fail "zanvil requis (cd ~/.zanvil/cli && cargo install --path .)"
+        _ui_msg_fail "zanvil requis (cd ~/.zanvil/cli && cargo build --release && cp target/release/zanvil ~/.local/bin/)"
         return 1
     fi
     zanvil mr-fanout "$@"
