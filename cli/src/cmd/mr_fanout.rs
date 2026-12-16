@@ -66,12 +66,12 @@ pub struct MrFanoutArgs {
     #[arg(long)]
     pub update: bool,
     /// Pattern regex custom pour la detection des branches d'env
-    /// (defaut: devaz2|devaz|dev|qlfaz(-[a-z]+)?|qlf(-[a-z]+)?|ppaz|pprd|prodaz|prod)
+    /// (defaut: devaz2|devaz|dev|qlfaz(-[a-z]+)?|qlf(-[a-z]+)?|ppaz|pprd|prodaz|prod|prd)
     #[arg(long)]
     pub pattern: Option<String>,
 }
 
-const DEFAULT_PATTERN: &str = r"^(devaz2|devaz|dev|qlfaz(-[a-z]+)?|qlf(-[a-z]+)?|ppaz|pprd|prodaz|prod)$";
+const DEFAULT_PATTERN: &str = r"^(devaz2|devaz|dev|qlfaz(-[a-z]+)?|qlf(-[a-z]+)?|ppaz|pprd|prodaz|prod|prd)$";
 const FORBIDDEN_KEYWORDS: &[&str] = &["feature", "fix", "hotfix", "release", "feat", "chore"];
 
 #[derive(Debug, Clone)]
@@ -941,7 +941,7 @@ fn env_label(branch: &str) -> String {
     if branch == "ppaz" || branch == "pprd" {
         return "PREPROD".into();
     }
-    if branch == "prodaz" || branch == "prod" {
+    if branch == "prodaz" || branch == "prod" || branch == "prd" {
         return "PROD".into();
     }
     for prefix in &["qlfaz", "qlf"] {
@@ -1148,4 +1148,20 @@ fn run_cmd(prog: &str, args: &[&str]) -> CmdResult {
 fn die(msg: &str) -> ! {
     eprintln!("{} {}", "✘".red(), msg.red());
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prd_is_prod_and_pprd_stays_preprod() {
+        let re = Regex::new(DEFAULT_PATTERN).unwrap();
+        for b in ["dev", "qlf", "pprd", "prd", "prod"] {
+            assert!(re.is_match(b), "{b}");
+        }
+        assert!(!re.is_match("prd-old"));
+        assert_eq!(env_label("prd"), "PROD");
+        assert_eq!(env_label("pprd"), "PREPROD");
+    }
 }

@@ -373,7 +373,7 @@ patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaqu
 '--description-file=[Description depuis un fichier]:PATH:_default' \
 '--branch-prefix=[Prefix custom du nom de branche (default\: git config user.name slugifie)]:BRANCH_PREFIX:_default' \
 '--commit=[SHA d'\''un commit specifique a cherry-picker (defaut\: HEAD en mode cherry)]:SHA:_default' \
-'--pattern=[Pattern regex custom pour la detection des branches d'\''env (defaut\: devaz2|devaz|dev|qlfaz(-\[a-z\]+)?|qlf(-\[a-z\]+)?|ppaz|pprd|prodaz|prod)]:PATTERN:_default' \
+'--pattern=[Pattern regex custom pour la detection des branches d'\''env (defaut\: devaz2|devaz|dev|qlfaz(-\[a-z\]+)?|qlf(-\[a-z\]+)?|ppaz|pprd|prodaz|prod|prd)]:PATTERN:_default' \
 '--all[Selectionner toutes les branches matching sans prompt]' \
 '--no-push[Ne pas push, uniquement creer les branches localement]' \
 '--no-mr[Push sans creer de MR]' \

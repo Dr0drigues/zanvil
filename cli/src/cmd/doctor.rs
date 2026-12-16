@@ -60,12 +60,15 @@ fn print_separator(width: usize) {
 /// mais « qui repondra a une delegation zsh », et c'est le PATH qui en decide. Un
 /// binaire lance par son chemin complet peut parfaitement ne pas etre celui que
 /// `command -v zanvil` trouvera.
-fn which_zanvil() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
+fn which_zanvil() -> Vec<String> {
+    let Some(path) = std::env::var_os("PATH") else { return vec![] };
+    let mut found: Vec<String> = std::env::split_paths(&path)
         .map(|dir| dir.join("zanvil"))
-        .find(|candidate| candidate.is_file())
+        .filter(|candidate| candidate.is_file())
         .map(|p| p.display().to_string())
+        .collect();
+    found.dedup();
+    found
 }
 
 fn command_exists(name: &str) -> bool {
@@ -204,12 +207,13 @@ pub fn run() {
     // elle le fait silencieusement : ~/.local/bin a porte zsh-env-cli v3.0.0 pendant
     // quatre mois apres le renommage de la v4.0.0, sans que rien ne le signale.
     // Doctor est le seul endroit qui puisse le dire.
-    match which_zanvil() {
+    let all = which_zanvil();
+    match all.first() {
         Some(path) => {
             let running = std::env::current_exe()
                 .map(|p| p.display().to_string())
                 .unwrap_or_default();
-            if running == path {
+            if &running == path {
                 print_section("Binaire", &format!("{}  {}", "✓".green(), path.dimmed()));
             } else {
                 // Un autre zanvil est premier dans le PATH : c'est lui qui repondra
@@ -222,6 +226,17 @@ pub fn run() {
                         path.dimmed(),
                         "(repond aux delegations)".dimmed()
                     ),
+                );
+            }
+            // `cargo install` pose une copie dans ~/.cargo/bin, masquee par ~/.local/bin :
+            // la nouvelle version compile, mais l'ancienne continue de repondre.
+            for shadowed in &all[1..] {
+                warnings += 1;
+                println!(
+                    "               {}  {} {}",
+                    "⚠".yellow(),
+                    shadowed.dimmed(),
+                    "(masque, peut diverger : n'en garder qu'un)".dimmed()
                 );
             }
         }
