@@ -42,7 +42,8 @@ _zanvil_check_update() {
     [[ -d "$ZANVIL_DIR/.git" ]] || return 2
     # reseau trop lent (trou noir) : abandon apres 30 s sous 1 ko/s plutot qu'une attente sans fin
     git -C "$ZANVIL_DIR" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch origin --quiet 2>/dev/null || return 2
-    [[ "$(git -C "$ZANVIL_DIR" rev-parse HEAD 2>/dev/null)" != "$(git -C "$ZANVIL_DIR" rev-parse origin/main 2>/dev/null)" ]]
+    # available only if origin/main is not already in HEAD (a local main ahead is not an update)
+    ! git -C "$ZANVIL_DIR" merge-base --is-ancestor origin/main HEAD 2>/dev/null
 }
 
 # Version declaree dans core/ui.zsh.
@@ -233,6 +234,9 @@ _zanvil_update_background() {
 
     _zanvil_update_lock || return 0
     trap '_zanvil_update_unlock; exit 129' HUP INT TERM
+    # stdout is opened in append mode by the caller: truncate only once the lock is ours,
+    # so a second shell cannot wipe the log of the update still running.
+    : >| "$ZANVIL_DIR/.update.log"
     {
         local fails="$ZANVIL_DIR/.update_fetch_failures" n=0
         _zanvil_check_update
@@ -285,7 +289,7 @@ _zanvil_update_prompt_fetch() {
 # Mode prompt, premier plan (precmd) : question puis mise a jour. Rien si main a deja rejoint
 # origin/main entre-temps (zanvil-update lance a la main).
 _zanvil_update_ask() {
-    [[ "$(git -C "$ZANVIL_DIR" rev-parse HEAD 2>/dev/null)" != "$(git -C "$ZANVIL_DIR" rev-parse origin/main 2>/dev/null)" ]] || return 0
+    git -C "$ZANVIL_DIR" merge-base --is-ancestor origin/main HEAD 2>/dev/null && return 0
     echo ""
     echo -e "${_ui_yellow}[zanvil]${_ui_nc} Une mise a jour est disponible!"
     _zanvil_show_changes
@@ -379,7 +383,7 @@ _zanvil_update_startup() {
             print -r -- "$EPOCHSECONDS" >| "$ZANVIL_UPDATE_FILE"
             [[ -d "$ZANVIL_DIR/.git" ]] || return 0
             # stdin hors du terminal : rien ne peut attendre de reponse (SIGTTIN invisible sinon)
-            _zanvil_update_background </dev/null >|"$ZANVIL_DIR/.update.log" 2>&1 &!
+            _zanvil_update_background </dev/null >>"$ZANVIL_DIR/.update.log" 2>&1 &!
             ;;
         prompt)
             _zanvil_should_check_update || return 0
