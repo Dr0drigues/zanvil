@@ -199,6 +199,13 @@ draw_scan_progress() {
     fi
 }
 
+# Prints the API error message of a non-array response (GitLab answers errors with an object).
+api_error_message() {
+    local msg=
+    msg=$(echo "$1" | jq -r '.message // .error // empty' 2>/dev/null)
+    echo "${msg:-invalid response}"
+}
+
 # Fonction pour scanner un projet (via endpoint /jobs - plus efficace)
 scan_project() {
     local project_id="$1"
@@ -217,10 +224,11 @@ scan_project() {
         response=$(gl_curl \
             "${url}&page=$page")
 
-        if ! echo "$response" | jq -e . >/dev/null 2>&1; then
-            log_warn "Erreur API pour le projet $project_name"
+        # An error object is valid JSON with length 1: never 0, the loop would never end.
+        if ! echo "$response" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            log_warn "Erreur API pour le projet $project_name: $(api_error_message "$response")"
             log_debug "Reponse brute: $response"
-            return
+            return 1
         fi
 
         count=$(echo "$response" | jq 'length')
@@ -281,8 +289,8 @@ if [ -n "$GROUP_ID" ]; then
         projects_response=$(gl_curl \
             "$GITLAB_API_URL/groups/$GROUP_ID/projects?include_subgroups=true&archived=false&per_page=100&page=$page")
 
-        if ! echo "$projects_response" | jq -e . >/dev/null 2>&1; then
-            log_error "Erreur API lors de la recuperation des projets du groupe."
+        if ! echo "$projects_response" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            log_error "Erreur API lors de la recuperation des projets du groupe: $(api_error_message "$projects_response")"
             exit 1
         fi
 
@@ -303,7 +311,7 @@ if [ -n "$GROUP_ID" ]; then
     log_info "Projets scannes: $project_count"
 else
     # Mode projet unique
-    scan_project "$PROJECT_ID" "$PROJECT_ID"
+    scan_project "$PROJECT_ID" "$PROJECT_ID" || exit 1
     [ "$VERBOSE" = false ] && echo ""
 fi
 

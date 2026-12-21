@@ -248,8 +248,10 @@ while true; do
     response=$(gl_curl \
         "$GITLAB_API_URL/groups/$GROUP_ID/projects?include_subgroups=true&archived=false&per_page=100&page=$page")
 
-    if ! echo "$response" | jq -e . >/dev/null 2>&1; then
-        echo -e "\n${RED}Erreur critique API.${NC}"
+    # An error object ({"message": "401 Unauthorized"}) is valid JSON with length 1: never 0, loops forever.
+    if ! echo "$response" | jq -e 'type == "array"' >/dev/null 2>&1; then
+        api_msg=$(echo "$response" | jq -r '.message // .error // empty' 2>/dev/null)
+        echo -e "\n${RED}API error (page $page): ${api_msg:-invalid response}${NC}" >&2
         exit 1
     fi
 
