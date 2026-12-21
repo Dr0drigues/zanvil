@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# zanvil-completion-add/remove edited the tracked completions.zsh with sed -i, and
+# auto-update then refused to merge ("local modifications"). They now write to the
+# ignored completions.local.zsh, sourced after the shipped list.
+name: completion-add-leaves-the-tracked-file-alone
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/commands/admin.zsh"]
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); mkdir $T/z; ZANVIL_DIR=$T/z
+      print -r -- '_ZANVIL_CUSTOM_COMPLETIONS=( "shipped:shipped completion zsh" )' > $T/z/completions.zsh
+      cp $T/z/completions.zsh $T/orig
+      zanvil-completion-add bun "bun completions" >/dev/null
+      zanvil-completion-remove shipped >/dev/null
+      cmp -s $T/orig $T/z/completions.zsh && echo tracked=unchanged
+      echo "entries=$(_zanvil_custom_completions | tr '\n' ',')"
+      zanvil-completion-add shipped "shipped completion zsh" >/dev/null
+      echo "readded=$(_zanvil_custom_completions | tr '\n' ',')"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains:
+      - "tracked=unchanged"
+      - "entries=bun:bun completions,"
+      - "readded=shipped:shipped completion zsh,bun:bun completions,"

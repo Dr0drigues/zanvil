@@ -274,6 +274,15 @@ echo n | zu 'ZANVIL_UPDATE_MODE=prompt; _zanvil_update_precmd' | grep -c 'dispon
 echo y | zu 'ZANVIL_UPDATE_MODE=prompt; ZANVIL_UPDATE_RELOAD=false; _zanvil_update_precmd' >/dev/null
 head_is_origin | assert_equals "accord : mise a jour appliquee" "oui"
 
+fixture; echo local > "$Z/local.txt"; git -C "$Z" add local.txt; git -C "$Z" commit --quiet -m local
+zu '_zanvil_check_update; echo code=$?' | assert_equals "local main ahead of origin: no update announced" "code=1"
+
+echo "update log"
+fixture; mkdir "$Z/.update.lock"; echo running > "$Z/.update.log"
+zu '_zanvil_update_startup() { :; }; _zanvil_update_background </dev/null >>"$ZANVIL_DIR/.update.log" 2>&1' >/dev/null
+cat "$Z/.update.log" | assert_equals "lock held: the running update's log is kept" "running"
+grep -c '>>"$ZANVIL_DIR/.update.log"' "$ROOT/core/lifecycle/auto_update.zsh" | assert_equals "startup opens the log in append mode" "1"
+
 echo
 printf '  %s ok, %s echec(s)\n' "$(cat "$TEST_TMPDIR/pass")" "$(cat "$TEST_TMPDIR/fail")"
 [[ "$(cat "$TEST_TMPDIR/fail")" == 0 ]]

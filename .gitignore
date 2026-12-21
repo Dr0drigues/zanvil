@@ -1,8 +1,11 @@
 # MacOS indexing file
 .DS_STORE
 
-# Backup files
+# Backup files (timestamped copies of config.zsh / env.d may hold secrets)
 *.bak
+*.bak-*
+*.bak.*
+*.pre-import
 
 # IDEs
 .idea
@@ -13,6 +16,9 @@ config.zsh
 
 # Aliases locaux (utiliser examples/aliases.local.zsh.example comme base)
 aliases.local.zsh
+
+# Custom completions added by zanvil-completion-add (completions.zsh ships the defaults)
+completions.local.zsh
 
 # Fichier de tracking auto-update
 .last_update_check

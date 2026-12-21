@@ -1,5 +1,4 @@
 pub mod audit;
-pub mod bench;
 pub mod conflicts;
 pub mod convert;
 pub mod context;
@@ -8,11 +7,9 @@ pub mod es;
 pub mod explore;
 pub mod modules;
 pub mod mr_fanout;
-pub mod secrets;
 pub mod sync;
 pub mod theme;
 pub mod tui_config;
-pub mod update;
 
 use colored::*;
 use std::fs;

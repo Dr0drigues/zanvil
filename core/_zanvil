@@ -185,14 +185,6 @@ esac
     ;;
 esac
 ;;
-(bench)
-_arguments "${_arguments_options[@]}" : \
-'-r+[Number of runs]:RUNS:_default' \
-'--runs=[Number of runs]:RUNS:_default' \
-'-h[Print help]' \
-'--help[Print help]' \
-&& ret=0
-;;
 (sync)
 _arguments "${_arguments_options[@]}" : \
 '-h[Print help]' \
@@ -211,7 +203,7 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 '-h[Print help]' \
 '--help[Print help]' \
-'::output -- Output file path:_default' \
+'::output -- Output file path, relative to the current directory (default\: $ZANVIL_DIR/sync.json):_default' \
 && ret=0
 ;;
 (import)
@@ -263,22 +255,6 @@ esac
         esac
     ;;
 esac
-;;
-(update)
-_arguments "${_arguments_options[@]}" : \
-'--check[Only check for updates, don'\''t apply]' \
-'-h[Print help]' \
-'--help[Print help]' \
-&& ret=0
-;;
-(secrets)
-_arguments "${_arguments_options[@]}" : \
-'*--include=[Include glob patterns]:INCLUDE:_default' \
-'*--exclude=[Exclude glob patterns]:EXCLUDE:_default' \
-'-h[Print help]' \
-'--help[Print help]' \
-'::dir -- Directory to scan:_default' \
-&& ret=0
 ;;
 (conflicts)
 _arguments "${_arguments_options[@]}" : \
@@ -357,10 +333,10 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (mr-fanout)
 _arguments "${_arguments_options[@]}" : \
-'-m+[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'-m+[Strategie de propagation (defaut\: patch si le worktree a des modifications, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
-'--mode=[Strategie de propagation (defaut\: patch si modifications non commitees, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
+'--mode=[Strategie de propagation (defaut\: patch si le worktree a des modifications, sinon cherry)]:MODE:((cherry\:"Cherry-pick le commit HEAD sur chaque branche cible"
 range\:"Cherry-pick un range <from>..HEAD sur chaque branche cible"
 patch\:"Capture le diff du worktree (staged+unstaged) et l'\''applique sur chaque branche cible"))' \
 '--from=[Base du range (mode range uniquement)]:FROM:_default' \
@@ -479,10 +455,6 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
-(bench)
-_arguments "${_arguments_options[@]}" : \
-&& ret=0
-;;
 (sync)
 _arguments "${_arguments_options[@]}" : \
 ":: :_zanvil__help__sync_commands" \
@@ -510,14 +482,6 @@ _arguments "${_arguments_options[@]}" : \
         esac
     ;;
 esac
-;;
-(update)
-_arguments "${_arguments_options[@]}" : \
-&& ret=0
-;;
-(secrets)
-_arguments "${_arguments_options[@]}" : \
-&& ret=0
 ;;
 (conflicts)
 _arguments "${_arguments_options[@]}" : \
@@ -584,10 +548,7 @@ _zanvil_commands() {
 'audit:Run security audit' \
 'context:Show current context' \
 'modules:Manage zanvil modules' \
-'bench:Benchmark shell startup time' \
 'sync:Sync configuration between machines' \
-'update:Self-update zanvil' \
-'secrets:Scan for leaked secrets' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
 'convert:Date conversions the shell functions call. Cachee \: primitive, pas commande' \
 'es:Elasticsearch query helpers' \
@@ -603,11 +564,6 @@ _zanvil_commands() {
 _zanvil__audit_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil audit commands' commands "$@"
-}
-(( $+functions[_zanvil__bench_commands] )) ||
-_zanvil__bench_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil bench commands' commands "$@"
 }
 (( $+functions[_zanvil__completions_commands] )) ||
 _zanvil__completions_commands() {
@@ -683,10 +639,7 @@ _zanvil__help_commands() {
 'audit:Run security audit' \
 'context:Show current context' \
 'modules:Manage zanvil modules' \
-'bench:Benchmark shell startup time' \
 'sync:Sync configuration between machines' \
-'update:Self-update zanvil' \
-'secrets:Scan for leaked secrets' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
 'convert:Date conversions the shell functions call. Cachee \: primitive, pas commande' \
 'es:Elasticsearch query helpers' \
@@ -702,11 +655,6 @@ _zanvil__help_commands() {
 _zanvil__help__audit_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil help audit commands' commands "$@"
-}
-(( $+functions[_zanvil__help__bench_commands] )) ||
-_zanvil__help__bench_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil help bench commands' commands "$@"
 }
 (( $+functions[_zanvil__help__completions_commands] )) ||
 _zanvil__help__completions_commands() {
@@ -789,11 +737,6 @@ _zanvil__help__mr-fanout_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil help mr-fanout commands' commands "$@"
 }
-(( $+functions[_zanvil__help__secrets_commands] )) ||
-_zanvil__help__secrets_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil help secrets commands' commands "$@"
-}
 (( $+functions[_zanvil__help__sync_commands] )) ||
 _zanvil__help__sync_commands() {
     local commands; commands=(
@@ -841,11 +784,6 @@ _zanvil__help__theme__current_commands() {
 _zanvil__help__theme__list_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil help theme list commands' commands "$@"
-}
-(( $+functions[_zanvil__help__update_commands] )) ||
-_zanvil__help__update_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil help update commands' commands "$@"
 }
 (( $+functions[_zanvil__modules_commands] )) ||
 _zanvil__modules_commands() {
@@ -906,11 +844,6 @@ _zanvil__modules__list_commands() {
 _zanvil__mr-fanout_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil mr-fanout commands' commands "$@"
-}
-(( $+functions[_zanvil__secrets_commands] )) ||
-_zanvil__secrets_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil secrets commands' commands "$@"
 }
 (( $+functions[_zanvil__sync_commands] )) ||
 _zanvil__sync_commands() {
@@ -1021,11 +954,6 @@ _zanvil__theme__help__list_commands() {
 _zanvil__theme__list_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil theme list commands' commands "$@"
-}
-(( $+functions[_zanvil__update_commands] )) ||
-_zanvil__update_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil update commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_zanvil" ]; then

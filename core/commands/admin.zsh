@@ -8,6 +8,31 @@
 # ==============================================================================
 
 # ==============================================================================
+# Custom completions: completions.zsh ships the defaults (tracked), the user's
+# additions and removals go to completions.local.zsh (ignored), sourced after it.
+# Editing the tracked file made auto-update stop on "local modifications".
+# ==============================================================================
+_zanvil_completions_local_file() { print -r -- "$ZANVIL_DIR/completions.local.zsh"; }
+
+# Effective "name:command" entries, one per line (shipped list, then local edits).
+_zanvil_custom_completions() {
+    (
+        local _ZANVIL_CUSTOM_COMPLETIONS=()
+        [[ -f "$ZANVIL_DIR/completions.zsh" ]] && source "$ZANVIL_DIR/completions.zsh"
+        [[ -f "$ZANVIL_DIR/completions.local.zsh" ]] && source "$ZANVIL_DIR/completions.local.zsh"
+        (( ${#_ZANVIL_CUSTOM_COMPLETIONS} )) && print -rl -- "${_ZANVIL_CUSTOM_COMPLETIONS[@]}"
+    ) 2>/dev/null
+}
+
+# Drop the lines of completions.local.zsh that add or filter out <name>.
+_zanvil_completions_local_drop() {
+    local file=$(_zanvil_completions_local_file) name="$1"
+    [[ -f "$file" ]] || return 0
+    grep -vF -e "+=('$name:" -e ":#$name:*}" "$file" >| "$file.tmp"
+    mv -f "$file.tmp" "$file"
+}
+
+# ==============================================================================
 # zanvil-completion-add : Ajouter une completion personnalisee
 # ==============================================================================
 zanvil-completion-add() {
@@ -22,28 +47,24 @@ zanvil-completion-add() {
         echo "  zanvil-completion-add deno \"deno completions zsh\""
         echo "  zanvil-completion-add turbo \"turbo completion zsh\""
         echo ""
-        echo -e "Les completions sont stockees dans: ${_ui_bold}~/.zanvil/completions.zsh${_ui_nc}"
+        echo -e "Les completions sont stockees dans: ${_ui_bold}~/.zanvil/completions.local.zsh${_ui_nc}"
+        return 1
+    fi
+    if [[ ! "$name" =~ '^[A-Za-z0-9_.-]+$' ]]; then
+        _ui_msg_fail "Invalid completion name: $name"
         return 1
     fi
 
-    local config_file="$ZANVIL_DIR/completions.zsh"
-
-    # Vérifier si la completion existe déjà
-    if grep -q "\"$name:" "$config_file" 2>/dev/null; then
+    if _zanvil_custom_completions | grep -q "^$name:"; then
         echo -e "${_ui_yellow}[WARN]${_ui_nc} La completion '$name' existe deja."
         return 1
     fi
 
-    # Ajouter la completion au fichier
-    # On insère avant la parenthèse fermante
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        # macOS : sed -i nécessite une extension explicite
-        sed -i '' '/^)$/i\
-    "'"$name:$cmd"'"
-' "$config_file"
-    else
-        # Linux
-        sed -i '/^)$/i\    "'"$name:$cmd"'"' "$config_file"
+    # Dropping a local filter may bring a shipped entry back: append only if still missing.
+    _zanvil_completions_local_drop "$name"
+    if ! _zanvil_custom_completions | grep -q "^$name:"; then
+        local entry="$name:$cmd"
+        print -r -- "_ZANVIL_CUSTOM_COMPLETIONS+=(${(qq)entry})" >> "$(_zanvil_completions_local_file)"
     fi
 
     echo -e "${_ui_green}[OK]${_ui_nc} Completion '$name' ajoutee."
@@ -59,39 +80,27 @@ zanvil-completion-remove() {
     if [[ -z "$name" ]]; then
         echo -e "${_ui_bold}Usage:${_ui_nc} zanvil-completion-remove <nom>"
         echo ""
-        # Lister les completions disponibles
-        local config_file="$ZANVIL_DIR/completions.zsh"
-        if [[ -f "$config_file" ]]; then
-            local available
-            # `sed -n` et non `grep -oP` : -P n existe pas dans le grep de macOS, donc
-            # cette liste etait vide sur un poste sans ugrep ni GNU grep.
-            #
-            # Le motif est aussi plus juste que le PCRE qu il remplace : en exigeant que
-            # le guillemet ouvre la ligne, il ecarte les exemples commentes que l ancien
-            # comptait parmi les completions installees.
-            available=$(sed -n 's/^[[:space:]]*"\([^:"]*\):.*/\1/p' "$config_file" 2>/dev/null)
-            if [[ -n "$available" ]]; then
-                echo -e "${_ui_cyan}Completions installees:${_ui_nc}"
-                echo "$available" | while read -r comp; do
-                    echo "  $comp"
-                done
-            fi
+        local available=
+        available=$(_zanvil_custom_completions | sed 's/:.*//')
+        if [[ -n "$available" ]]; then
+            echo -e "${_ui_cyan}Completions installees:${_ui_nc}"
+            echo "$available" | while read -r comp; do
+                echo "  $comp"
+            done
         fi
         return 1
     fi
 
-    local config_file="$ZANVIL_DIR/completions.zsh"
-
-    if ! grep -q "\"$name:" "$config_file" 2>/dev/null; then
+    if [[ ! "$name" =~ '^[A-Za-z0-9_.-]+$' ]] || ! _zanvil_custom_completions | grep -q "^$name:"; then
         echo -e "${_ui_yellow}[WARN]${_ui_nc} La completion '$name' n'existe pas."
         return 1
     fi
 
-    # Supprimer la ligne contenant cette completion
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        sed -i '' "/\"$name:/d" "$config_file"
-    else
-        sed -i "/\"$name:/d" "$config_file"
+    _zanvil_completions_local_drop "$name"
+    # Still there: it comes from the shipped list, filter it out locally.
+    if _zanvil_custom_completions | grep -q "^$name:"; then
+        print -r -- "_ZANVIL_CUSTOM_COMPLETIONS=(\"\${(@)_ZANVIL_CUSTOM_COMPLETIONS:#$name:*}\")" \
+            >> "$(_zanvil_completions_local_file)"
     fi
 
     echo -e "${_ui_green}[OK]${_ui_nc} Completion '$name' supprimee."
@@ -189,12 +198,11 @@ zanvil-completions() {
     fi
 
     # Completions personnalisées
-    local custom_file="$ZANVIL_DIR/completions.zsh"
-    if [[ -f "$custom_file" ]]; then
-        source "$custom_file"
-
-        local custom_loaded=0
-        for entry in "${_ZANVIL_CUSTOM_COMPLETIONS[@]}"; do
+    local -a custom_entries=("${(@f)$(_zanvil_custom_completions)}")
+    custom_entries=("${(@)custom_entries:#}")
+    if (( ${#custom_entries} )); then
+        local custom_loaded=0 entry=
+        for entry in "${custom_entries[@]}"; do
             # Ignorer les lignes vides ou commentées
             [[ -z "$entry" || "$entry" == \#* ]] && continue
 
@@ -333,6 +341,7 @@ zanvil-backup() {
     local -a files=(
         "${ZANVIL_DIR:-$HOME/.zanvil}/config.zsh"
         "${ZANVIL_DIR:-$HOME/.zanvil}/completions.zsh"
+        "${ZANVIL_DIR:-$HOME/.zanvil}/completions.local.zsh"
         "$HOME/.secrets"
         "$HOME/.gitlab_secrets"
     )
@@ -405,7 +414,11 @@ zanvil-restore() {
     _ui_msg_info "Restauration depuis $selected:"
     echo ""
 
-    for f in "$src"/*; do
+    # Copy of what gets overwritten, listed by zanvil-restore like any backup.
+    local pre="$backup_dir/pre-restore-$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$pre" && chmod 700 "$pre" || return 1
+
+    for f in "$src"/*(ND); do
         local name="$(basename "$f")"
         local target=
 
@@ -426,12 +439,20 @@ zanvil-restore() {
             fi
         fi
 
+        if [[ -f "$target" ]]; then
+            cp -p "$target" "$pre/$name" && chmod 600 "$pre/$name" || {
+                _ui_msg_fail "Could not save $target, restore stopped"
+                return 1
+            }
+        fi
         cp "$f" "$target"
         chmod 600 "$target"
         _ui_msg_ok "$name → $target"
     done
 
     _ui_separator
+    rmdir "$pre" 2>/dev/null || \
+        _ui_msg_info "Previous files saved in ${pre:t} (zanvil-restore ${pre:t} to undo)"
     _ui_msg_info "Rechargez avec: ss"
 }
 

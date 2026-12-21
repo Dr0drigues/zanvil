@@ -393,7 +393,7 @@ pub fn run(args: MrFanoutArgs) {
             format!("→ {}", new_branch).dimmed()
         );
 
-        let mr_title = format!("[{}] {}", env_label(target), &title);
+        let mr_title = format!("[{}] {}", env_label(target), title);
         let outcome = process_target(
             target,
             &new_branch,
@@ -469,6 +469,8 @@ pub fn run(args: MrFanoutArgs) {
     }
 }
 
+// One call per target; a struct for these values would only be passed here.
+#[allow(clippy::too_many_arguments)]
 fn process_target(
     target: &str,
     new_branch: &str,

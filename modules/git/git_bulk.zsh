@@ -335,6 +335,7 @@ _git_bulk_pull() {
 
     echo ""
     _ui_summary $fail 0
+    (( fail == 0 ))
 }
 
 # ==============================================================================
@@ -382,6 +383,7 @@ _git_bulk_push() {
     echo ""
     _ui_separator 44
     printf "${_ui_green}%d${_ui_nc} pushed  ${_ui_dim}%d${_ui_nc} skipped  ${_ui_red}%d${_ui_nc} failed\n" "$ok" "$skip" "$fail"
+    (( fail == 0 ))
 }
 
 # ==============================================================================
@@ -416,6 +418,7 @@ _git_bulk_fetch() {
 
     echo ""
     _ui_summary $fail 0
+    (( fail == 0 ))
 }
 
 # ==============================================================================
@@ -763,6 +766,7 @@ _git_bulk_checkout() {
     echo ""
     _ui_separator 54
     printf "${_ui_green}%d${_ui_nc} switched  ${_ui_dim}%d${_ui_nc} skipped  ${_ui_red}%d${_ui_nc} failed\n" "$ok" "$skip" "$fail"
+    (( fail == 0 ))
 }
 
 # ==============================================================================
@@ -894,6 +898,7 @@ _git_bulk_stash_push() {
     echo ""
     _ui_separator 44
     printf "${_ui_green}%d${_ui_nc} stashed  ${_ui_dim}%d${_ui_nc} clean  ${_ui_red}%d${_ui_nc} failed\n" "$ok" "$skip" "$fail"
+    (( fail == 0 ))
 }
 
 _git_bulk_stash_pop() {
@@ -939,6 +944,7 @@ _git_bulk_stash_pop() {
     echo ""
     _ui_separator 44
     printf "${_ui_green}%d${_ui_nc} popped  ${_ui_dim}%d${_ui_nc} no stash  ${_ui_red}%d${_ui_nc} failed\n" "$ok" "$skip" "$fail"
+    (( fail == 0 ))
 }
 
 _git_bulk_stash_list() {
@@ -1301,6 +1307,7 @@ _git_bulk_merge() {
         echo ""
         _ui_msg_warn "Resolvez les conflits puis committez, ou utilisez: gbulk merge --abort"
     fi
+    (( fail == 0 && conflicts == 0 ))
 }
 
 # ==============================================================================
@@ -1392,7 +1399,7 @@ _git_bulk_clean() {
     fi
     echo ""
 
-    local total_files=0 total_repos=0
+    local total_files=0 total_repos=0 total_fail=0
 
     for repo in "${repos[@]}"; do
         local name=$(basename "$repo")
@@ -1403,6 +1410,12 @@ _git_bulk_clean() {
             output=$(git -C "$repo" clean -fd 2>&1)
         else
             output=$(git -C "$repo" clean -fdn 2>&1)
+        fi
+        if (( $? != 0 )); then
+            _ui_fail "" "erreur"
+            echo ""
+            ((total_fail++))
+            continue
         fi
 
         if [[ -z "$output" ]]; then
@@ -1434,6 +1447,7 @@ _git_bulk_clean() {
             _ui_msg_ok "Rien a nettoyer"
         fi
     fi
+    (( total_fail == 0 ))
 }
 
 # ==============================================================================
@@ -1535,6 +1549,7 @@ _git_bulk_reset() {
             _ui_msg_ok "Tous les repos sont alignes sur upstream"
         fi
     fi
+    (( total_fail == 0 ))
 }
 
 # ==============================================================================
@@ -1660,6 +1675,7 @@ _git_bulk_prune() {
             _ui_msg_ok "Aucune branche stale trouvee"
         fi
     fi
+    (( total_failed == 0 ))
 }
 
 # ==============================================================================

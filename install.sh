@@ -221,8 +221,14 @@ install_tool() {
 _install_write_config() {
 # Les lignes de l'ancien config.zsh que ce script ne genere pas (modules en plus,
 # exports, variables perso) sont recopiees a la fin au lieu d'etre perdues
-local kept=
+# An existing plugin list is kept as is; the defaults only fill a missing one.
+local kept= plugins_org= plugins_list=
 if [[ -f "$CONFIG_FILE" ]]; then
+    cp -p "$CONFIG_FILE" "$CONFIG_FILE.bak"
+    plugins_org=$(awk '/^[[:space:]]*ZANVIL_PLUGINS_ORG=/' "$CONFIG_FILE" | tail -1)
+    plugins_list=$(awk '
+        grab { print; if ($0 ~ /^[[:space:]]*\)/) exit; next }
+        /^[[:space:]]*ZANVIL_PLUGINS=/ { print; if ($0 ~ /\([[:space:]]*$/) grab = 1; else exit }' "$CONFIG_FILE")
     kept=$(awk '
         skip { if ($0 ~ /^[[:space:]]*\)/) skip = 0; next }
         /^[[:space:]]*(#|$)/ { next }
@@ -250,11 +256,11 @@ ZANVIL_MODULE_KUBE=$MODULE_KUBE
 ZANVIL_KUBE_TUI=${KUBE_TUI:-sofka}
 
 # Plugins
-ZANVIL_PLUGINS_ORG=zsh-users
-ZANVIL_PLUGINS=(
+${plugins_org:-ZANVIL_PLUGINS_ORG=zsh-users}
+${plugins_list:-ZANVIL_PLUGINS=(
     zsh-syntax-highlighting
     zsh-autosuggestions
-)
+)}
 
 # Auto-Update
 ZANVIL_AUTO_UPDATE=$AUTO_UPDATE
@@ -933,8 +939,15 @@ if command -v cargo &>/dev/null; then
     log_info "Build de zanvil..."
     if (cd "$TARGET_DIR/cli" && cargo build --release 2>/dev/null); then
         mkdir -p "$HOME/.local/bin"
-        cp "$TARGET_DIR/cli/target/release/zanvil" "$HOME/.local/bin/"
-        log_success "zanvil installe dans ~/.local/bin/"
+        # Copy then rename: overwriting in place can run a half-written binary, and macOS
+        # keeps the old inode's signature cached (same as _zanvil_update_rebuild_cli)
+        _zanvil_bin="$HOME/.local/bin/zanvil"
+        if cp "$TARGET_DIR/cli/target/release/zanvil" "$_zanvil_bin.tmp" && mv -f "$_zanvil_bin.tmp" "$_zanvil_bin"; then
+            log_success "zanvil installe dans ~/.local/bin/"
+        else
+            rm -f "$_zanvil_bin.tmp"
+            log_warn "Could not copy zanvil (optional, zsh commands work without it)"
+        fi
 
         # Le binaire s'appelait zsh-env-cli avant la v4.0.0. Le laisser en place n'est
         # pas anodin : il repond a --version, il est dans le PATH, et sa presence donne

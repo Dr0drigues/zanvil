@@ -10,9 +10,8 @@ use std::path::PathBuf;
 pub enum SyncAction {
     /// Export configuration to JSON
     Export {
-        /// Output file path
-        #[arg(default_value = "sync.json")]
-        output: String,
+        /// Output file path, relative to the current directory (default: $ZANVIL_DIR/sync.json)
+        output: Option<String>,
     },
     /// Import configuration from JSON
     Import {
@@ -50,13 +49,13 @@ struct AutoUpdateConfig {
 
 pub fn run(action: SyncAction) {
     match action {
-        SyncAction::Export { output } => export(&output),
+        SyncAction::Export { output } => export(output.as_deref()),
         SyncAction::Import { file } => import(&file),
         SyncAction::Diff { file } => diff(&file),
     }
 }
 
-fn export(output: &str) {
+fn export(output: Option<&str>) {
     crate::cmd::print_header("Zanvil Sync Export");
 
     let content = match config::read_config() {
@@ -84,14 +83,6 @@ fn export(output: &str) {
     let theme_light = extract_value(&content, "ZANVIL_THEME_LIGHT");
     let theme_dark = extract_value(&content, "ZANVIL_THEME_DARK");
 
-    // Read auto-update settings
-    let au_enabled = extract_value(&content, "ZANVIL_AUTO_UPDATE") == "true";
-    let au_freq: u32 = extract_value(&content, "ZANVIL_UPDATE_FREQUENCY")
-        .parse()
-        .unwrap_or(7);
-    let au_mode = extract_value(&content, "ZANVIL_UPDATE_MODE")
-        .trim_matches('"')
-        .to_string();
 
     // Version
     let ui_path = config::zanvil_dir().join("core/ui.zsh");
@@ -120,22 +111,10 @@ fn export(output: &str) {
         // Les plugins etaient exportes comme un tableau vide en dur. Un poste qui en
         // declarait les perdait a la synchronisation, sans que rien ne le signale.
         plugins: config::parse_array(&content, "ZANVIL_PLUGINS"),
-        auto_update: AutoUpdateConfig {
-            enabled: au_enabled,
-            frequency: au_freq,
-            mode: if au_mode.is_empty() {
-                "prompt".to_string()
-            } else {
-                au_mode
-            },
-        },
+        auto_update: auto_update_from(&content),
     };
 
-    let output_path = if output.starts_with('/') {
-        PathBuf::from(output)
-    } else {
-        config::zanvil_dir().join(output)
-    };
+    let output_path = export_path(output);
 
     match serde_json::to_string_pretty(&sync) {
         Ok(json) => {
@@ -152,6 +131,25 @@ fn export(output: &str) {
             }
         }
         Err(e) => eprintln!("{} Serialisation: {}", "✗".red(), e),
+    }
+}
+
+/// Where export writes: the path as given (relative to the current directory, like
+/// the zsh fallback), or sync.json in ZANVIL_DIR when none is given.
+fn export_path(output: Option<&str>) -> PathBuf {
+    output.map_or_else(|| config::zanvil_dir().join("sync.json"), PathBuf::from)
+}
+
+/// Auto-update settings of config.zsh, with rc.zsh defaults for a missing key: an
+/// export must not turn into `ZANVIL_AUTO_UPDATE=false` on the importing machine.
+fn auto_update_from(content: &str) -> AutoUpdateConfig {
+    let mode = extract_value(content, "ZANVIL_UPDATE_MODE");
+    AutoUpdateConfig {
+        enabled: extract_value(content, "ZANVIL_AUTO_UPDATE") != "false",
+        frequency: extract_value(content, "ZANVIL_UPDATE_FREQUENCY")
+            .parse()
+            .unwrap_or(config::DEFAULT_UPDATE_FREQUENCY),
+        mode: if mode.is_empty() { config::DEFAULT_UPDATE_MODE.to_string() } else { mode },
     }
 }
 
@@ -206,17 +204,34 @@ fn import(file: &str) {
     let _ = fs::copy(config::config_path(), &backup_path);
     println!("{} Backup: {}", "ℹ".cyan(), backup_path.display());
 
-    // Apply modules
+    config_content = apply(config_content, &sync);
+
+    if let Err(e) = config::write_config(&config_content) {
+        eprintln!("{} {}", "✗".red(), e);
+        return;
+    }
+
+    // Apply theme
+    if !sync.theme.is_empty() {
+        let _ = fs::write(config::zanvil_dir().join(".current_theme"), &sync.theme);
+        println!("  {} Theme: {}", "✓".green(), sync.theme);
+    }
+
+    println!();
+    println!("{} Config importee. Rechargez avec: {}", "✓".green(), "ss".bold());
+}
+
+/// Writes every imported setting into the config.zsh content.
+fn apply(mut config_content: String, sync: &SyncConfig) -> String {
+    // A module without a line yet (active by default) gets one appended, as the zsh
+    // fallback does: skipping it would leave the module out while "Config importee" prints.
     for (name, enabled) in &sync.modules {
-        match config::set_module(&config_content, name, *enabled) {
-            Ok(new) => {
-                config_content = new;
-                println!("  {} ZANVIL_MODULE_{}={}", "✓".green(), name, enabled);
-            }
-            Err(_) => {
-                println!("  {} ZANVIL_MODULE_{} (absent)", "−".dimmed(), name);
-            }
-        }
+        config_content = config::set_value(
+            &config_content,
+            &format!("ZANVIL_MODULE_{}", name.to_uppercase()),
+            if *enabled { "true" } else { "false" },
+        );
+        println!("  {} ZANVIL_MODULE_{}={}", "✓".green(), name, enabled);
     }
 
     // Les cinq reglages que cet import ignorait, alors qu il annoncait « Config
@@ -252,20 +267,7 @@ fn import(file: &str) {
             &format!("\"{}\"", sync.auto_update.mode),
         );
     }
-
-    if let Err(e) = config::write_config(&config_content) {
-        eprintln!("{} {}", "✗".red(), e);
-        return;
-    }
-
-    // Apply theme
-    if !sync.theme.is_empty() {
-        let _ = fs::write(config::zanvil_dir().join(".current_theme"), &sync.theme);
-        println!("  {} Theme: {}", "✓".green(), sync.theme);
-    }
-
-    println!();
-    println!("{} Config importee. Rechargez avec: {}", "✓".green(), "ss".bold());
+    config_content
 }
 
 fn diff(file: &str) {
@@ -442,5 +444,26 @@ mod tests {
         let mut t = sync("", "KUBE", "");
         t.theme = "../../tmp/p".to_string();
         assert_eq!(invalid_fields(&t), ["theme"]);
+    }
+
+    #[test]
+    fn export_defaults_auto_update_like_rc_zsh() {
+        let au = auto_update_from("ZANVIL_MODULE_KUBE=true\n");
+        assert!(au.enabled);
+        assert_eq!(au.frequency, 1);
+        assert_eq!(au.mode, "auto");
+    }
+
+    #[test]
+    fn export_writes_a_relative_path_under_the_current_directory() {
+        assert_eq!(export_path(Some("out/sync.json")), PathBuf::from("out/sync.json"));
+        assert!(export_path(None).ends_with("sync.json"));
+    }
+
+    #[test]
+    fn import_adds_a_module_missing_from_config() {
+        let out = apply("ZANVIL_MODULE_DOCKER=true\n".to_string(), &sync("", "KUBE", "auto"));
+        assert!(out.contains("ZANVIL_MODULE_DOCKER=true\n"));
+        assert!(out.contains("ZANVIL_MODULE_KUBE=true\n"));
     }
 }

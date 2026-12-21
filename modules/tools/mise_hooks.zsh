@@ -197,7 +197,10 @@ _mise_post_install_detect() {
 
 # --- Wrapper mise install ---
 
-mise() {
+# `mise activate zsh` (core/hooks.zsh, after the modules) defines its own mise(), which
+# replaced this wrapper. _mise_zanvil_rewrap keeps it as _mise_zanvil_orig and puts the
+# wrapper back on top; the wrapper calls it, or the binary if activation did not run.
+_mise_zanvil_wrapper() {
     local cmd=$1
 
     # Verifier si on est en contexte Work
@@ -207,7 +210,11 @@ mise() {
     fi
 
     # Appeler la commande mise originale
-    command mise "$@"
+    if (( $+functions[_mise_zanvil_orig] )); then
+        _mise_zanvil_orig "$@"
+    else
+        command mise "$@"
+    fi
     local mise_exit_code=$?
 
     # Si l'installation a reussi et qu'on est en contexte Work
@@ -234,6 +241,18 @@ mise() {
     fi
 
     return $mise_exit_code
+}
+functions[mise]=$functions[_mise_zanvil_wrapper]
+
+# Called by core/hooks.zsh right after `mise activate zsh`.
+_mise_zanvil_rewrap() {
+    [[ $functions[mise] == $functions[_mise_zanvil_wrapper] ]] && return 0
+    if (( $+functions[mise] )); then
+        functions[_mise_zanvil_orig]=$functions[mise]
+    else
+        unfunction _mise_zanvil_orig 2>/dev/null
+    fi
+    functions[mise]=$functions[_mise_zanvil_wrapper]
 }
 
 # --- Commande manuelle pour appliquer les hooks ---
@@ -401,8 +420,9 @@ _mise_prompt_configure() {
 _mise_chpwd_hook() {
     # Early returns
     [[ -t 0 || -n "$_MISE_CHPWD_FORCE" ]] || return
+    # File test first: work_is_context loads the whole lazy work module.
+    [[ -f .mise.toml || -f mise.toml ]] || return
     typeset -f work_is_context > /dev/null 2>&1 && work_is_context || return
-    [[ -f ".mise.toml" ]] || return
 
     local missing_tools="" unconfigured_tools=""
     local tool version
@@ -443,8 +463,9 @@ _mise_chpwd_hook() {
 }
 
 # Enregistrer le hook chpwd
+# add-zsh-hook: a reload (ss, auto-update) must not register it twice
 if [[ -n "$ZSH_VERSION" ]]; then
-    chpwd_functions+=(_mise_chpwd_hook)
+    autoload -Uz add-zsh-hook && add-zsh-hook chpwd _mise_chpwd_hook
 fi
 
 # Completion pour mise-configure

@@ -22,7 +22,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 ~/.zanvil/
 ├── rc.zsh              # Point d'entree principal (source par .zshrc)
 ├── config.zsh          # Configuration modules (gitignored)
-├── completions.zsh     # Completions custom utilisateur
+├── completions.zsh     # Completions custom livrees (completions.local.zsh, gitignore, pour zanvil-completion-add/remove)
 ├── core/               # Systeme central
 │   ├── ui.zsh          # Systeme UI (_ui_* variables + fonctions) + palette loader
 │   ├── loader.zsh      # Module loader (decouverte auto modules/)
@@ -31,7 +31,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 │   ├── hooks.zsh       # Init outils (starship, fzf, mise, zoxide, direnv, .zanvil.local)
 │   ├── zanvil_local.zsh # Fonctions .zanvil.local (trust, load/unload avec restauration)
 │   ├── completions.zsh # Completions des commandes core
-│   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, check_env_deps, dotfiles)
+│   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, dotfiles)
 │   └── lifecycle/      # Migration, sync, auto-update (auto_update, migrate, sync) ; auto-update en arriere-plan (ff-only de main) + rechargement des shells ouverts au precmd
 ├── modules/            # Features modulaires (init.zsh + completions.zsh par module)
 │   ├── git/            # git_bulk, git_hooks, git_change_author, git_root
@@ -96,7 +96,7 @@ Le site (`web/site/`) est un projet Astro Starlight déployé sur GitHub Pages v
 
 Binary optionnel `zanvil` qui accelere les commandes lourdes. Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
 
-Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `bench`, `sync export|import|diff`, `update [--check]`, `secrets`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
+Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `sync export|import|diff`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
 
 Pattern de delegation :
 ```zsh

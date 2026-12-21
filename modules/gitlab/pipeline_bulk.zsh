@@ -343,6 +343,7 @@ _pipeline_bulk_trigger() {
         sleep 3
         _pipeline_bulk_watch "${triggered_repos[@]}"
     fi
+    (( fail == 0 ))
 }
 
 # ==============================================================================
