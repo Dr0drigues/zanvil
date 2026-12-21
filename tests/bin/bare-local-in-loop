@@ -66,10 +66,15 @@ for path in (p.strip() for p in sys.stdin if p.strip()):
         m = DECL.match(code) if depth > 0 else None
         if m:
             body = m.group(2).rstrip()
-            # Les declarations avec option (-a, -A, -g) ont une autre semantique et ne
-            # sont pas visees. Une declaration deja porteuse de `=` est correcte.
-            if body and "=" not in body and not body.startswith("-"):
-                if all(NAME.fullmatch(x) for x in body.split()):
+            # A declaration that already carries `=` is correct. Arrays (-a, -A) are
+            # checked too: a bare `local -A m` in a loop keeps the previous pass entries
+            # (prune deleted the next repo same-named branch that way). Other options
+            # (-g, -i...) have their own semantics and are not checked.
+            words = body.split()
+            if words and words[0].startswith("-"):
+                words = words[1:] if ("a" in words[0] or "A" in words[0]) else []
+            if words and "=" not in body:
+                if all(NAME.fullmatch(x) for x in words):
                     print(f"{path}:{n}:{s}")
         depth += len(OPEN.findall(code)) - len(CLOSE.findall(code))
         if depth < 0:

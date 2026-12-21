@@ -1565,7 +1565,7 @@ _git_bulk_prune() {
         done < <(git -C "$repo" branch --merged "$default_branch" 2>/dev/null)
 
         # Union + dedup + filtrage des branches protegees
-        local -A stale_map  # branch -> reason
+        local -A stale_map=()  # branch -> reason
         for br in "${gone_branches[@]}"; do
             # Verifier protection
             [[ "$br" == "$current" ]] && continue
