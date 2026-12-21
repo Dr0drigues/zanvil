@@ -347,7 +347,7 @@ zanvil-help() {
     echo ""
     _ui_separator 50
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Config" "~/.zanvil/config.zsh"
-    printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Completions" "~/.zanvil/completions.zsh"
+    printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Completions" "~/.zanvil/completions.local.zsh"
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Themes" "~/.zanvil/config/themes/"
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Recharger" "ss (ou source ~/.zshrc)"
 }

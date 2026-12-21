@@ -47,9 +47,9 @@ _zanvil_completion_add() {
 compdef _zanvil_completion_add zanvil-completion-add
 
 _zanvil_completion_remove() {
-    # Meme lecture que zanvil-completion-remove : les entrees "nom:commande" de completions.zsh.
+    # Same list as zanvil-completion-remove: completions.zsh then completions.local.zsh.
     local -a completions
-    completions=(${(f)"$(sed -n 's/^[[:space:]]*"\([^:"]*\):.*/\1/p' "${ZANVIL_DIR:-$HOME/.zanvil}/completions.zsh" 2>/dev/null)"})
+    completions=(${(f)"$(_zanvil_custom_completions | sed 's/:.*//')"})
 
     _arguments \
         '1:completion:(${completions[@]})'
