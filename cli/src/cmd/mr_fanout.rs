@@ -224,7 +224,7 @@ pub fn run(args: MrFanoutArgs) {
         .iter()
         .map(|t| {
             if args.update {
-                (t.clone(), find_update_branch(&prefix, t, &slug))
+                (t.clone(), find_update_branch(&prefix, t, &slug).unwrap_or_else(|e| die(&e)))
             } else {
                 (t.clone(), Some(format!("{}_{}_{}", prefix, t, slug)))
             }
@@ -806,40 +806,38 @@ fn branch_exists_local(name: &str) -> bool {
     matches!(r, Ok(s) if s.success())
 }
 
-fn branch_exists_remote(name: &str) -> bool {
-    let r = Command::new("git")
-        .args(["ls-remote", "--exit-code", "--heads", "origin", name])
-        .output();
-    matches!(r, Ok(o) if o.status.success())
-}
-
-/// Cherche sur origin les branches correspondant a {prefix}_{target}_{*}.
-/// Si slug est non-vide, verifie l'exact {prefix}_{target}_{slug} en premier.
-/// Sinon liste toutes les branches matchant le prefixe et retourne la premiere.
-fn find_update_branch(prefix: &str, target: &str, slug: &str) -> Option<String> {
-    if !slug.is_empty() {
-        let exact = format!("{}_{}_{}", prefix, target, slug);
-        if branch_exists_remote(&exact) {
-            return Some(exact);
-        }
-    }
-    // Recherche par prefixe {prefix}_{target}_
+/// Cherche sur origin la branche {prefix}_{target}_{slug} a mettre a jour.
+fn find_update_branch(prefix: &str, target: &str, slug: &str) -> Result<Option<String>, String> {
     let r = Command::new("git")
         .args(["ls-remote", "--heads", "origin"])
         .output()
-        .ok()?;
-    String::from_utf8_lossy(&r.stdout)
+        .map_err(|e| format!("git ls-remote: {}", e))?;
+    let branches: Vec<String> = String::from_utf8_lossy(&r.stdout)
         .lines()
-        .filter_map(|line| {
-            let refname = line.split_whitespace().nth(1)?;
-            let branch = refname.strip_prefix("refs/heads/")?;
-            if branch.starts_with(&format!("{}_{}_", prefix, target)) {
-                Some(branch.to_string())
-            } else {
-                None
-            }
-        })
-        .next()
+        .filter_map(|line| line.split_whitespace().nth(1)?.strip_prefix("refs/heads/").map(String::from))
+        .collect();
+    pick_update_branch(prefix, target, slug, &branches)
+}
+
+/// With a slug (title given), only the exact {prefix}_{target}_{slug} branch is accepted:
+/// a prefix match could be another MR, and update force-pushes it. Without a slug, the
+/// single branch starting with {prefix}_{target}_ is taken; several are an error.
+fn pick_update_branch(prefix: &str, target: &str, slug: &str, branches: &[String]) -> Result<Option<String>, String> {
+    if !slug.is_empty() {
+        let exact = format!("{}_{}_{}", prefix, target, slug);
+        return Ok(branches.iter().find(|b| **b == exact).cloned());
+    }
+    let start = format!("{}_{}_", prefix, target);
+    let found: Vec<&String> = branches.iter().filter(|b| b.starts_with(&start)).collect();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some((*one).clone())),
+        many => Err(format!(
+            "several branches match {}* on origin, pass -T to pick one: {}",
+            start,
+            many.iter().map(|b| b.as_str()).collect::<Vec<_>>().join(", ")
+        )),
+    }
 }
 
 fn ensure_in_git_repo() -> Result<(), String> {
@@ -1275,5 +1273,16 @@ mod tests {
         assert_eq!(pick_mode(None, false, false), Mode::Cherry);
         assert_eq!(pick_mode(None, true, true), Mode::Cherry);
         assert_eq!(pick_mode(Some(Mode::Range), false, true), Mode::Range);
+    }
+
+    #[test]
+    fn update_branch_never_falls_back_to_another_mr() {
+        let b = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let two = b(&["me_dev_other-mr", "me_dev_my-fix", "me_qlf_my-fix"]);
+        assert_eq!(pick_update_branch("me", "dev", "my-fix", &two), Ok(Some("me_dev_my-fix".into())));
+        assert_eq!(pick_update_branch("me", "dev", "missing", &two), Ok(None));
+        assert!(pick_update_branch("me", "dev", "", &two).is_err());
+        assert_eq!(pick_update_branch("me", "qlf", "", &two), Ok(Some("me_qlf_my-fix".into())));
+        assert_eq!(pick_update_branch("me", "prd", "", &two), Ok(None));
     }
 }
