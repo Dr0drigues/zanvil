@@ -211,11 +211,14 @@ scan_project() {
     local project_id="$1"
     local project_name="$2"
     local page=1
+    local matches=
+    matches=$(mktemp)
 
     log_debug "Scan projet: $project_name (ID: $project_id)"
 
-    # Construire les scopes de jobs a rechercher
-    local job_scopes="scope[]=manual&scope[]=pending&scope[]=created"
+    # Manual jobs stay "manual" forever in old finished pipelines: collect every match,
+    # then keep only the one of the latest pipeline of each ref. "created" is not playable.
+    local job_scopes="scope[]=manual&scope[]=pending"
     local url="$GITLAB_API_URL/projects/$project_id/jobs?$job_scopes&per_page=100"
 
     log_debug "URL: $url"
@@ -228,6 +231,7 @@ scan_project() {
         if ! echo "$response" | jq -e 'type == "array"' >/dev/null 2>&1; then
             log_warn "Erreur API pour le projet $project_name: $(api_error_message "$response")"
             log_debug "Reponse brute: $response"
+            rm -f "$matches"
             return 1
         fi
 
@@ -239,42 +243,39 @@ scan_project() {
             break
         fi
 
-        # Filtrer par nom de job directement
-        echo "$response" | jq -c --arg name "$JOB_NAME" '.[] | select(.name == $name)' \
-            | while IFS= read -r job_json; do
-
-            job_id=$(echo "$job_json" | jq -r '.id')
-            job_name=$(echo "$job_json" | jq -r '.name')
-            job_status=$(echo "$job_json" | jq -r '.status')
-            pipeline_id=$(echo "$job_json" | jq -r '.pipeline.id')
-            pipeline_ref=$(echo "$job_json" | jq -r '.ref')
-
-            log_debug "  ${GREEN}MATCH${NC}: Pipeline #$pipeline_id ($pipeline_ref) -> Job #$job_id '$job_name' [$job_status]"
-
-            echo "${project_id}:${job_id}" >> "$TMP_JOBS_FILE"
-            echo "[$project_name] Pipeline #$pipeline_id ($pipeline_ref) -> Job \"$JOB_NAME\" [$job_status]" >> "$TMP_INFO_FILE"
-
-            # Incrementer compteurs (via fichier car subshell)
-            echo "1" >> "$TMP_COUNTER_FILE"
-        done
-
-        # Compter les pipelines uniques
-        echo "$response" | jq -r --arg name "$JOB_NAME" '.[] | select(.name == $name) | .pipeline.id' \
-            | sort -u | while IFS= read -r pid; do
-            [ -n "$pid" ] && echo "$pid" >> "$TMP_PIPELINES_FILE"
-        done
-
-        # Mettre a jour l'affichage
-        if [ -f "$TMP_COUNTER_FILE" ]; then
-            SCAN_JOBS_FOUND=$(wc -l < "$TMP_COUNTER_FILE" | tr -d ' ')
-        fi
-        if [ -f "$TMP_PIPELINES_FILE" ]; then
-            SCAN_PIPELINES=$(sort -u "$TMP_PIPELINES_FILE" | wc -l | tr -d ' ')
-        fi
-        draw_scan_progress
-
+        echo "$response" | jq -c --arg name "$JOB_NAME" '.[] | select(.name == $name)' >> "$matches"
         ((page++))
     done
+
+    # Newest matching job per ref, kept only if its pipeline is the latest one of that ref
+    jq -sc 'group_by(.ref) | map(max_by(.id)) | .[]' "$matches" | while IFS= read -r job_json; do
+        job_id=$(echo "$job_json" | jq -r '.id')
+        job_name=$(echo "$job_json" | jq -r '.name')
+        job_status=$(echo "$job_json" | jq -r '.status')
+        pipeline_id=$(echo "$job_json" | jq -r '.pipeline.id')
+        pipeline_ref=$(echo "$job_json" | jq -r '.ref')
+
+        ref_enc=$(jq -rn --arg r "$pipeline_ref" '$r | @uri')
+        latest_id=$(gl_curl "$GITLAB_API_URL/projects/$project_id/pipelines/latest?ref=$ref_enc" \
+            | jq -r 'if type == "object" then .id // empty else empty end' 2>/dev/null)
+        if [ "$latest_id" != "$pipeline_id" ]; then
+            log_debug "  SKIP: Job #$job_id ($pipeline_ref) in pipeline #$pipeline_id, latest is #${latest_id:-unknown}"
+            continue
+        fi
+
+        log_debug "  ${GREEN}MATCH${NC}: Pipeline #$pipeline_id ($pipeline_ref) -> Job #$job_id '$job_name' [$job_status]"
+
+        echo "${project_id}:${job_id}" >> "$TMP_JOBS_FILE"
+        echo "[$project_name] Pipeline #$pipeline_id ($pipeline_ref) -> Job \"$JOB_NAME\" [$job_status]" >> "$TMP_INFO_FILE"
+        echo "1" >> "$TMP_COUNTER_FILE"
+        echo "$pipeline_id" >> "$TMP_PIPELINES_FILE"
+    done
+    rm -f "$matches"
+
+    # Mettre a jour l'affichage
+    SCAN_JOBS_FOUND=$(wc -l < "$TMP_COUNTER_FILE" | tr -d ' ')
+    SCAN_PIPELINES=$(sort -u "$TMP_PIPELINES_FILE" | wc -l | tr -d ' ')
+    draw_scan_progress
 }
 
 pipeline_count=0

@@ -73,6 +73,13 @@ run error trigger-jobs.sh -g 7 -j deploy-prd -f
 check "group mode exits non-zero" 1 "$rc"
 check "group mode makes a single call" 1 "$calls"
 
+echo "trigger-jobs: only the latest pipeline of each ref"
+run jobs trigger-jobs.sh -P 42 -j deploy-prd -f
+check "exits 0" 0 "$rc"
+check "plays job 30 only" "POST https://gitlab.example.invalid/api/v4/projects/42/jobs/30/play" \
+    "$(grep '^POST' "$LOG")"
+check "no 'created' scope" 0 "$(grep -c 'scope\[\]=created' "$LOG")"
+
 echo "clone-projects: API error stops the pagination"
 run error clone-projects.sh 7 - --dry-run
 check "exits non-zero" 1 "$rc"
