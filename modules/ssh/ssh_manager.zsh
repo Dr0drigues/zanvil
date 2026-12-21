@@ -239,16 +239,25 @@ ssh_remove() {
     # Supprimer le bloc Host
     # Comparaison en minuscules a la main : IGNORECASE n'existe que dans gawk, pas dans le
     # awk de macOS, et le grep ci-dessus est deja insensible a la casse.
+    # The block ends only at the next Host or Match line: a column-0 comment inside it must
+    # not end it. Comments met while skipping are held back and kept when a Host/Match line
+    # follows (they describe the next block), dropped when more of the block follows.
     awk -v host="$host" '
-        BEGIN { skip=0; host=tolower(host) }
-        /^Host / {
-            if (tolower($2) == host) { skip=1; next }
-            else { skip=0 }
+        BEGIN { skip=0; held=""; host=tolower(host) }
+        {
+            kw = ($0 ~ /^[^[:space:]#]/) ? tolower($1) : ""
+            if (kw == "host" || kw == "match") {
+                printf "%s", held; held=""
+                skip = (kw == "host" && tolower($2) == host)
+                if (!skip) print
+                next
+            }
         }
-        skip && /^[[:space:]]/ { next }
-        skip && /^$/ { next }
-        skip && /^[^[:space:]]/ { skip=0 }
-        !skip { print }
+        skip && /^#/ { held = held $0 "\n"; next }
+        skip && /^[[:space:]]*$/ { next }
+        skip { held=""; next }
+        { print }
+        END { printf "%s", held }
     ' "$SSH_CONFIG_FILE.bak" > "$SSH_CONFIG_FILE"
 
     if grep -qi "^Host $host$" "$SSH_CONFIG_FILE" 2>/dev/null; then
