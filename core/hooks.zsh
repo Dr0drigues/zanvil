@@ -48,6 +48,8 @@ fi
 if [[ "$ZANVIL_MODULE_MISE" = "true" ]]; then
     if command -v mise &> /dev/null; then
         eval "$(mise activate zsh)"
+        # mise_hooks.zsh wraps mise install; activation just redefined mise()
+        (( $+functions[_mise_zanvil_rewrap] )) && _mise_zanvil_rewrap
     fi
 fi
 
