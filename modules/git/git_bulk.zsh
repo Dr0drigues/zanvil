@@ -1195,6 +1195,18 @@ _git_bulk_log() {
 # ==============================================================================
 # Action: merge
 # ==============================================================================
+# Usage: _git_bulk_merge_ref <repo> <branch> ; prints the ref to merge: the local branch,
+# else origin/<branch> (a branch that only exists on origin). Code 1 when neither exists.
+_git_bulk_merge_ref() {
+    if git -C "$1" show-ref --verify --quiet "refs/heads/$2" 2>/dev/null; then
+        print -r -- "$2"
+    elif git -C "$1" show-ref --verify --quiet "refs/remotes/origin/$2" 2>/dev/null; then
+        print -r -- "origin/$2"
+    else
+        return 1
+    fi
+}
+
 _git_bulk_merge() {
     local branch="$1" sub="$2"
     shift 2
@@ -1243,8 +1255,8 @@ _git_bulk_merge() {
         printf "  %-24s " "$name"
 
         # Verifier que la branche source existe
-        if ! git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" 2>/dev/null && \
-           ! git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$branch" 2>/dev/null; then
+        local ref=
+        if ! ref=$(_git_bulk_merge_ref "$repo" "$branch"); then
             _ui_skip "branche '$branch' absente"
             echo ""
             ((fail++))
@@ -1252,7 +1264,7 @@ _git_bulk_merge() {
         fi
 
         local output=
-        output=$(git -C "$repo" merge "$branch" 2>&1)
+        output=$(git -C "$repo" merge "$ref" 2>&1)
         local rc=$?
 
         if [[ $rc -eq 0 ]]; then
@@ -1315,24 +1327,33 @@ _git_bulk_merge_dry() {
         printf "  %-24s " "$name"
 
         # Verifier que la branche source existe
-        if ! git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" 2>/dev/null && \
-           ! git -C "$repo" show-ref --verify --quiet "refs/remotes/origin/$branch" 2>/dev/null; then
+        local ref=
+        if ! ref=$(_git_bulk_merge_ref "$repo" "$branch"); then
             _ui_skip "branche absente"
             echo ""
             ((missing++))
             continue
         fi
 
-        # Tenter le merge sans commit
-        local output=
-        output=$(git -C "$repo" merge --no-commit --no-ff "$branch" 2>&1)
-        local rc=$?
-
-        # Toujours abort pour revenir a l'etat initial
-        git -C "$repo" merge --abort 2>/dev/null
+        # Merge in memory (git >= 2.38): neither the worktree nor a merge in progress is touched
+        local output= rc=
+        output=$(git -C "$repo" merge-tree --write-tree HEAD "$ref" 2>&1)
+        rc=$?
+        if (( rc > 1 )); then
+            # Older git: a real merge then --abort, only when there is nothing to lose
+            if git -C "$repo" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || \
+               [[ -n "$(git -C "$repo" status --porcelain 2>/dev/null)" ]]; then
+                _ui_warn "$name" "skipped: merge in progress or uncommitted changes (git < 2.38)"
+                echo ""
+                continue
+            fi
+            output=$(git -C "$repo" merge --no-commit --no-ff "$ref" 2>&1)
+            rc=$?
+            git -C "$repo" merge --abort 2>/dev/null
+        fi
 
         if [[ $rc -eq 0 ]]; then
-            if [[ "$output" == *"Already up to date"* ]] || [[ "$output" == *"Already up-to-date"* ]]; then
+            if git -C "$repo" merge-base --is-ancestor "$ref" HEAD 2>/dev/null; then
                 _ui_ok "" "a jour"
             else
                 _ui_ok "" "merge possible"
