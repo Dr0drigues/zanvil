@@ -10,9 +10,8 @@ use std::path::PathBuf;
 pub enum SyncAction {
     /// Export configuration to JSON
     Export {
-        /// Output file path
-        #[arg(default_value = "sync.json")]
-        output: String,
+        /// Output file path, relative to the current directory (default: $ZANVIL_DIR/sync.json)
+        output: Option<String>,
     },
     /// Import configuration from JSON
     Import {
@@ -50,13 +49,13 @@ struct AutoUpdateConfig {
 
 pub fn run(action: SyncAction) {
     match action {
-        SyncAction::Export { output } => export(&output),
+        SyncAction::Export { output } => export(output.as_deref()),
         SyncAction::Import { file } => import(&file),
         SyncAction::Diff { file } => diff(&file),
     }
 }
 
-fn export(output: &str) {
+fn export(output: Option<&str>) {
     crate::cmd::print_header("Zanvil Sync Export");
 
     let content = match config::read_config() {
@@ -115,11 +114,7 @@ fn export(output: &str) {
         auto_update: auto_update_from(&content),
     };
 
-    let output_path = if output.starts_with('/') {
-        PathBuf::from(output)
-    } else {
-        config::zanvil_dir().join(output)
-    };
+    let output_path = export_path(output);
 
     match serde_json::to_string_pretty(&sync) {
         Ok(json) => {
@@ -137,6 +132,12 @@ fn export(output: &str) {
         }
         Err(e) => eprintln!("{} Serialisation: {}", "✗".red(), e),
     }
+}
+
+/// Where export writes: the path as given (relative to the current directory, like
+/// the zsh fallback), or sync.json in ZANVIL_DIR when none is given.
+fn export_path(output: Option<&str>) -> PathBuf {
+    output.map_or_else(|| config::zanvil_dir().join("sync.json"), PathBuf::from)
 }
 
 /// Auto-update settings of config.zsh, with rc.zsh defaults for a missing key: an
@@ -451,6 +452,12 @@ mod tests {
         assert!(au.enabled);
         assert_eq!(au.frequency, 1);
         assert_eq!(au.mode, "auto");
+    }
+
+    #[test]
+    fn export_writes_a_relative_path_under_the_current_directory() {
+        assert_eq!(export_path(Some("out/sync.json")), PathBuf::from("out/sync.json"));
+        assert!(export_path(None).ends_with("sync.json"));
     }
 
     #[test]
