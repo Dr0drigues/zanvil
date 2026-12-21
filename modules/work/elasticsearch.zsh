@@ -521,7 +521,9 @@ _work_es_status_section() {
 }
 
 # Suivi quasi temps reel. Usage: work_es_tail --app APP [--search TEXT] [--interval N]
-# Poll toutes les N secondes (defaut 5, min 2) via search_after sur @timestamp asc.
+# Poll toutes les N secondes (defaut 5, min 2) via search_after sur (@timestamp, _doc) asc.
+# Only lines older than now-ZANVIL_WORK_ES_TAIL_LAG seconds (default 30) are read, so a line
+# indexed late still lands after the cursor instead of behind it.
 # Aucun fichier temporaire: Ctrl-C interrompt proprement la boucle.
 work_es_tail() {
     emulate -L zsh
@@ -546,6 +548,11 @@ work_es_tail() {
         return 1
     fi
     (( interval < 2 )) && interval=2
+    local lag="${ZANVIL_WORK_ES_TAIL_LAG:-30}"
+    if [[ ! "$lag" == <-> ]]; then
+        _ui_msg_fail "ZANVIL_WORK_ES_TAIL_LAG doit etre un entier (secondes)"
+        return 1
+    fi
 
     local search_clause=""
     if [[ -n "$search" ]]; then
@@ -558,17 +565,18 @@ work_es_tail() {
     app_esc="${app_esc//\"/\\\"}"
 
     # Demarrage a now-1m (sort value = epoch millis)
-    local last_sort=$(( ($(date -u +%s) - 60) * 1000 ))
+    local last_sort=$(( ($(date -u +%s) - 60) * 1000 )) last_doc=0
     _ui_msg_info "Tail de $app — interval ${interval}s, Ctrl-C pour quitter"
 
     local resp count width
     while true; do
         resp=$(_work_es_json POST "$(_work_es_index)/_search" "{
           \"size\": 1000,
-          \"sort\": [{\"@timestamp\": \"asc\"}],
-          \"search_after\": [$last_sort],
+          \"sort\": [{\"@timestamp\": \"asc\"}, {\"_doc\": \"asc\"}],
+          \"search_after\": [$last_sort, $last_doc],
           \"query\": { \"bool\": { \"must\": [
-            { \"term\": { \"application\": \"$app_esc\" }}$search_clause
+            { \"term\": { \"application\": \"$app_esc\" }},
+            { \"range\": { \"@timestamp\": { \"lte\": \"now-${lag}s\" }}}$search_clause
           ]}}
         }" "$interval") || {
             _ui_msg_warn "ES injoignable — nouvel essai dans ${interval}s"
@@ -583,11 +591,15 @@ work_es_tail() {
             print -r -- "$resp" | jq -r '.hits.hits[]._source
                 | "\(.["@timestamp"] // "" | .[11:19]) [\(.level // "-")] \(.message // "" | gsub("[\r\n]+"; " "))"' \
                 2>/dev/null | cut -c1-$width
+            # shortcut: _doc is per shard (no PIT), so same-millisecond lines on two shards can
+            # still be skipped; open a PIT and sort on _shard_doc if that ever shows up.
             last_sort=$(print -r -- "$resp" | jq -r '.hits.hits[-1].sort[0]' 2>/dev/null)
-            [[ "$last_sort" == <-> ]] || last_sort=$(( $(date -u +%s) * 1000 ))
+            last_doc=$(print -r -- "$resp" | jq -r '.hits.hits[-1].sort[1]' 2>/dev/null)
+            [[ "$last_doc" == <-> ]] || last_doc=0
+            [[ "$last_sort" == <-> ]] || last_sort=$(( ($(date -u +%s) - lag) * 1000 ))
             if (( count >= 1000 )); then
-                _ui_msg_warn "Filtre trop large (>= 1000 docs/iteration) — saut a now"
-                last_sort=$(( $(date -u +%s) * 1000 ))
+                _ui_msg_warn "Filtre trop large (>= 1000 docs/iteration): saut a now-${lag}s"
+                last_sort=$(( ($(date -u +%s) - lag) * 1000 )) last_doc=0
             fi
         fi
         sleep "$interval"
