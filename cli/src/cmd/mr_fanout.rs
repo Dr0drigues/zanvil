@@ -360,8 +360,9 @@ pub fn run(args: MrFanoutArgs) {
         }
     }
 
-    // Stash uniquement pour le patch worktree (pas pour commit patch ni cherry/range)
-    let stashed = if matches!(mode, Mode::Patch) && args.commit.is_none() {
+    // Stash in patch mode, --commit included: `git add -A` in apply_patch would otherwise
+    // commit unrelated uncommitted work into the first target. cherry/range need a clean tree.
+    let stashed = if matches!(mode, Mode::Patch) {
         match stash_worktree() {
             Ok(b) => b,
             Err(e) => die(&e),

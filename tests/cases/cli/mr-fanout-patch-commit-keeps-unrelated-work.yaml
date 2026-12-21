@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# `mr-fanout --mode patch --commit <sha>` did not stash the worktree: uncommitted unrelated
+# work followed `git switch -c` and `git add -A` committed it into the first target branch,
+# which was then pushed. The worktree is now stashed in every patch mode.
+# A local bare repo under a `gitlab` folder stands in for the forge; --no-push keeps glab out.
+name: mr-fanout-patch-commit-keeps-unrelated-work
+weight: 9
+setup:
+  shell: zsh
+  env:
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_AUTHOR_NAME: "t"
+    GIT_AUTHOR_EMAIL: "t@example.invalid"
+    GIT_COMMITTER_NAME: "t"
+    GIT_COMMITTER_EMAIL: "t@example.invalid"
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); mkdir -p $T/gitlab $T/bin; git init -q --bare $T/gitlab/up.git
+      print -l '#!/bin/sh' 'exit 0' > $T/bin/glab; chmod +x $T/bin/glab; path=($T/bin $path)
+      git clone -q $T/gitlab/up.git $T/r 2>/dev/null; cd $T/r
+      git commit -q --allow-empty -m init; git push -q origin HEAD:dev 2>/dev/null; git switch -q -c work
+      echo a > a; git add a; git commit -q -m change; sha=$(git rev-parse HEAD)
+      echo wip > unrelated.txt; git fetch -q origin
+      printf '\n\n\n' | $GAVELDROP_PROJECT/cli/target/release/zanvil mr-fanout --mode patch --commit $sha \
+        -t dev -T "my change" -D d --branch-prefix me --no-push >/dev/null 2>&1
+      echo "target files: $(git ls-tree --name-only -r me_dev_my-change | tr '\n' ' ')"
+      echo "worktree keeps: $(<unrelated.txt)"
+      cd /; rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["target files: a ", "worktree keeps: wip"]
