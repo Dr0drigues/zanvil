@@ -1131,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "zanvil"
-version = "4.25.0"
+version = "4.26.0"
 dependencies = [
  "chrono",
  "chrono-tz",
