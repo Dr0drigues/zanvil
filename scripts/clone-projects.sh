@@ -77,29 +77,20 @@ DRY_RUN=false
 PARALLEL=0
 POSITIONAL_ARGS=()
 
-for arg in "$@"; do
-    case "$arg" in
+# One loop: --parallel takes the next word only when it is a number.
+while [ $# -gt 0 ]; do
+    case "$1" in
         --help|-h)     show_help; exit 0 ;;
         --dry-run)     DRY_RUN=true ;;
-        --parallel)    PARALLEL=4 ;;  # valeur par défaut si pas de N
-        --parallel=*)  PARALLEL="${arg#*=}" ;;
-        *)             POSITIONAL_ARGS+=("$arg") ;;
+        --parallel)
+            PARALLEL=4  # default when no N follows
+            if [[ "${2:-}" =~ ^[0-9]+$ ]]; then PARALLEL="$2"; shift; fi
+            ;;
+        --parallel=*)  PARALLEL="${1#*=}" ;;
+        *)             POSITIONAL_ARGS+=("$1") ;;
     esac
+    shift
 done
-
-# Gestion --parallel N (deux mots séparés)
-CLEANED_ARGS=()
-SKIP_NEXT=false
-for i in "${!POSITIONAL_ARGS[@]}"; do
-    if $SKIP_NEXT; then SKIP_NEXT=false; continue; fi
-    if [[ "${POSITIONAL_ARGS[$i]}" == "--parallel" ]] && [[ "${POSITIONAL_ARGS[$((i+1))]}" =~ ^[0-9]+$ ]]; then
-        PARALLEL="${POSITIONAL_ARGS[$((i+1))]}"
-        SKIP_NEXT=true
-    else
-        CLEANED_ARGS+=("${POSITIONAL_ARGS[$i]}")
-    fi
-done
-POSITIONAL_ARGS=("${CLEANED_ARGS[@]}")
 
 if [ ${#POSITIONAL_ARGS[@]} -lt 2 ]; then
     echo -e "${RED}Erreur: Arguments manquants.${NC}"
@@ -338,11 +329,12 @@ if [ "$PARALLEL" -gt 0 ] && [ ${#all_rows[@]} -gt 0 ]; then
     export -f process_project_parallel
 
     # Exécution parallèle et lecture des résultats
+    # No -I: BSD xargs caps a -I argument at 255 bytes and a base64 row is several KB.
     while IFS='|' read -r action path; do
         ((current_count++))
         printf "\r\033[2K"
         display_result "$action" "$path"
-    done < <(printf '%s\n' "${all_rows[@]}" | xargs -P "$PARALLEL" -I {} bash -c 'process_project_parallel "$@"' _ {})
+    done < <(printf '%s\n' "${all_rows[@]}" | xargs -P "$PARALLEL" -n 1 bash -c 'process_project_parallel "$1"' _)
 
 else
     # --- Mode séquentiel ---

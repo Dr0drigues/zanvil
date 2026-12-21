@@ -47,6 +47,10 @@ case "$method $url" in
  {"id":20,"name":"deploy-prd","status":"manual","ref":"main","pipeline":{"id":200}}]
 JSON
     ;;
+    *"/projects?"*"page=1")
+        [[ "$FAKE_API" == projects ]] || { echo '[]'; exit 0; }
+        desc=$(printf 'x%.0s' {1..400})  # base64 row well over the 255-byte BSD xargs -I limit
+        echo "[{\"path_with_namespace\":\"g/api\",\"ssh_url_to_repo\":\"git@gitlab.example.invalid:g/api.git\",\"http_url_to_repo\":\"https://gitlab.example.invalid/g/api.git\",\"description\":\"$desc\"}]" ;;
     *"/pipelines/latest?ref=main") echo '{"id":300}' ;;
     *"/pipelines/latest?ref=feat%2Fx") echo '{"id":260}' ;;
     *) echo '[]' ;;
@@ -55,7 +59,7 @@ EOS
 chmod +x "$BIN/curl"
 [[ "$(PATH="$BIN:$PATH" command -v curl)" == "$BIN/curl" ]] || { echo "real curl reachable: abort" >&2; exit 2; }
 
-export PATH="$BIN:$PATH" FAKE_LOG="$LOG" GITLAB_BASE_DOMAIN=gitlab.example.invalid GITLAB_TOKEN=fake
+export PATH="$BIN:$PATH" FAKE_LOG="$LOG" GITLAB_BASE_DOMAIN=gitlab.example.invalid GITLAB_TOKEN=fake GITLAB_IGNORE_SSL=false
 
 run() {  # run <FAKE_API> <script> <args...>: sets rc, calls
     : > "$LOG"
@@ -85,6 +89,19 @@ run error clone-projects.sh 7 - --dry-run
 check "exits non-zero" 1 "$rc"
 check "single page requested" 1 "$(grep -c '^GET' "$LOG")"
 check "reports the API message" 1 "$(grep -c '401 Unauthorized' "$TEST_TMPDIR/out")"
+
+echo "clone-projects: --parallel N with method and depth after it"
+# Fake git: logs its arguments, clones nothing.
+printf '#!/usr/bin/env bash\necho "$*" >> "$FAKE_GIT_LOG"\n' > "$BIN/git"
+chmod +x "$BIN/git"
+export FAKE_GIT_LOG="$TEST_TMPDIR/git.log"
+: > "$FAKE_GIT_LOG"
+mkdir -p "$TEST_TMPDIR/work"
+(cd "$TEST_TMPDIR/work" && run projects clone-projects.sh 7 - --parallel 2 ssh shallow; echo "$rc" > "$TEST_TMPDIR/rc")
+check "exits 0" 0 "$(cat "$TEST_TMPDIR/rc")"
+check "runs 2 in parallel" 1 "$(grep -c 'x2' "$TEST_TMPDIR/out")"
+check "clones the long row over ssh, shallow" \
+    "clone --quiet --depth 1 git@gitlab.example.invalid:g/api.git g/api" "$(cat "$FAKE_GIT_LOG")"
 
 echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]

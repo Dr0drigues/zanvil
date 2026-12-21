@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# Loading the module used to call the GitLab API in every new shell to check the expiry
+# of the token. A stamp less than 24 h old must now skip the call. The sleep gives the
+# background check, if it wrongly starts, the time to reach curl.
+name: pat-check-runs-at-most-once-a-day
+weight: 5
+setup:
+  shell: zsh
+  source: ["core/ui.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    GITLAB_TOKEN: "jeton-de-test-sans-valeur"
+    GITLAB_BASE_DOMAIN: "gitlab.exemple.invalide"
+    ZANVIL_MODULE_GITLAB: "true"
+  call:
+    - "eval"
+    - |
+      export XDG_CACHE_HOME=$(mktemp -d)
+      mkdir -p $XDG_CACHE_HOME/zanvil
+      zmodload -F zsh/datetime p:EPOCHSECONDS
+      print -r -- $(( EPOCHSECONDS - 60 )) > $XDG_CACHE_HOME/zanvil/.last_pat_check
+      source "$ZANVIL_DIR/modules/gitlab/gitlab_logic.zsh"
+      sleep 1; echo loaded
+fake:
+  rules:
+    - match: { bin: curl }
+      stdout: '{"expires_at":"2020-01-01"}'
+    - match: {}
+      exit: 127
+      stderr: "the case did not foresee this call"
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["loaded"]
+    absent: ["EXPIR"]
+  calls:
+    curl: 0
