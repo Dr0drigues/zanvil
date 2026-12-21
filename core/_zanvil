@@ -256,13 +256,6 @@ esac
     ;;
 esac
 ;;
-(update)
-_arguments "${_arguments_options[@]}" : \
-'--check[Only check for updates, don'\''t apply]' \
-'-h[Print help]' \
-'--help[Print help]' \
-&& ret=0
-;;
 (conflicts)
 _arguments "${_arguments_options[@]}" : \
 '-h[Print help]' \
@@ -490,10 +483,6 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
-(update)
-_arguments "${_arguments_options[@]}" : \
-&& ret=0
-;;
 (conflicts)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -560,7 +549,6 @@ _zanvil_commands() {
 'context:Show current context' \
 'modules:Manage zanvil modules' \
 'sync:Sync configuration between machines' \
-'update:Self-update zanvil' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
 'convert:Date conversions the shell functions call. Cachee \: primitive, pas commande' \
 'es:Elasticsearch query helpers' \
@@ -652,7 +640,6 @@ _zanvil__help_commands() {
 'context:Show current context' \
 'modules:Manage zanvil modules' \
 'sync:Sync configuration between machines' \
-'update:Self-update zanvil' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
 'convert:Date conversions the shell functions call. Cachee \: primitive, pas commande' \
 'es:Elasticsearch query helpers' \
@@ -797,11 +784,6 @@ _zanvil__help__theme__current_commands() {
 _zanvil__help__theme__list_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil help theme list commands' commands "$@"
-}
-(( $+functions[_zanvil__help__update_commands] )) ||
-_zanvil__help__update_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil help update commands' commands "$@"
 }
 (( $+functions[_zanvil__modules_commands] )) ||
 _zanvil__modules_commands() {
@@ -972,11 +954,6 @@ _zanvil__theme__help__list_commands() {
 _zanvil__theme__list_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil theme list commands' commands "$@"
-}
-(( $+functions[_zanvil__update_commands] )) ||
-_zanvil__update_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil update commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_zanvil" ]; then

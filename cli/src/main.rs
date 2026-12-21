@@ -38,12 +38,6 @@ enum Commands {
         #[command(subcommand)]
         action: SyncAction,
     },
-    /// Self-update zanvil
-    Update {
-        /// Only check for updates, don't apply
-        #[arg(long)]
-        check: bool,
-    },
     /// Report duplicate declarations across the project's zsh files
     Conflicts,
     /// Date conversions the shell functions call. Cachee : primitive, pas commande.
@@ -75,7 +69,6 @@ fn main() {
         Commands::Audit => cmd::audit::run(),
         Commands::Context => cmd::context::run(),
         Commands::Modules { action } => cmd::modules::run(action),
-        Commands::Update { check } => cmd::update::run(check),
         Commands::Conflicts => cmd::conflicts::run(),
         Commands::Convert(args) => {
             let code = cmd::convert::run(args);

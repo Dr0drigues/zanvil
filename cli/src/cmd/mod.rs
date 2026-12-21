@@ -10,7 +10,6 @@ pub mod mr_fanout;
 pub mod sync;
 pub mod theme;
 pub mod tui_config;
-pub mod update;
 
 use colored::*;
 use std::fs;

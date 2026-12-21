@@ -96,7 +96,7 @@ Le site (`web/site/`) est un projet Astro Starlight déployé sur GitHub Pages v
 
 Binary optionnel `zanvil` qui accelere les commandes lourdes. Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
 
-Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `sync export|import|diff`, `update [--check]`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
+Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `sync export|import|diff`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
 
 Pattern de delegation :
 ```zsh

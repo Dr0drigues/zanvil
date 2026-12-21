@@ -91,7 +91,6 @@ Tout fichier retiré de `$HOME` est **déplacé** dans `~/.zanvil-backup/<AAAAMM
 | `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship |
 | `zanvil modules` | Gestion des modules (list, enable, disable) |
 | `zanvil sync` | Export, import et comparaison de la config (export, import, diff) |
-| `zanvil update [--check]` | Met à jour zanvil ; `--check` vérifie seulement |
 | `zanvil conflicts` | Déclarations en double dans les fichiers zsh (appelé par `zanvil-doctor-conflicts`) |
 | `zanvil es window` | Calcule la fenêtre temporelle d'une requête Elasticsearch |
 | `zanvil explore` | Explorateur de projets (voir [Explorateur](#explorateur-module-work)) |
