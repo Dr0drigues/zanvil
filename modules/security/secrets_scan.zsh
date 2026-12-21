@@ -77,7 +77,8 @@ _secrets_grep() {
 
     if command -v rg &>/dev/null; then
         # ripgrep : respecte .gitignore, rapide, globs natifs
-        local -a args=(-n --no-heading --color=never -e "$pattern")
+        # --hidden: tracked dotfiles (.npmrc, .env.example, .gitlab-ci.yml) hold secrets too
+        local -a args=(-n --no-heading --color=never --hidden --glob '!.git' -e "$pattern")
 
         # Includes
         for g in "${_secrets_include_globs[@]}"; do
@@ -189,13 +190,14 @@ _secrets_scan_repo() {
     fi
     echo ""
 
+    # the scanners hand the count back in REPLY: an exit status wraps at 256
+    local REPLY=0
     if [[ "$mode" == "current" ]]; then
         _secrets_scan_working_tree "$dir"
-        findings=$?
     else
         _secrets_scan_history "$dir"
-        findings=$?
     fi
+    findings=$REPLY
 
     echo ""
     _ui_separator 64
@@ -209,7 +211,7 @@ _secrets_scan_repo() {
         _ui_msg_ok "Aucun secret detecte"
     fi
 
-    return $findings
+    (( findings == 0 ))
 }
 
 # ==============================================================================
@@ -255,7 +257,7 @@ _secrets_scan_working_tree() {
     done < "$tmpfile"
 
     rm -f "$tmpfile"
-    return $findings
+    REPLY=$findings
 }
 
 # ==============================================================================
@@ -323,7 +325,7 @@ _secrets_scan_history() {
     fi
 
     rm -f "$tmpfile"
-    return $findings
+    REPLY=$findings
 }
 
 # ==============================================================================
@@ -392,6 +394,7 @@ _secrets_scan_bulk() {
     else
         printf "${_ui_green}%d${_ui_nc} repo(s) scannes — aucun secret detecte\n" "$repos_scanned"
     fi
+    (( total_findings == 0 ))
 }
 
 # ==============================================================================
