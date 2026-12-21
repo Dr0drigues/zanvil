@@ -92,13 +92,17 @@ fi
 # --- 4. Completions ---
 autoload -Uz compinit
 # Cache des completions (surchargeable via ZANVIL_ZCOMPDUMP_CACHE_HOURS)
+# Full compinit (rebuilds the dump) only when the dump is missing or older than N hours.
+# Array glob with bare qualifiers: `(#q...)` inside [[ ]] needs EXTENDED_GLOB, which is
+# off here, so the test was always true and the cache never used.
 _zanvil_zcompdump_hours="${ZANVIL_ZCOMPDUMP_CACHE_HOURS:-24}"
-if [[ -n ${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+${_zanvil_zcompdump_hours}) ]]; then
+_zanvil_zcompdump_old=( ${ZDOTDIR:-$HOME}/.zcompdump(N.mh+${_zanvil_zcompdump_hours}) )
+if (( $#_zanvil_zcompdump_old )) || [[ ! -s ${ZDOTDIR:-$HOME}/.zcompdump ]]; then
     compinit -u
 else
     compinit -u -C
 fi
-unset _zanvil_zcompdump_hours
+unset _zanvil_zcompdump_hours _zanvil_zcompdump_old
 
 # Menu interactif : navigation avec les fleches, highlight de la selection
 zmodload zsh/complist
