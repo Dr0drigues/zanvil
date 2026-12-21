@@ -235,9 +235,18 @@ _work_cfg_build_plan() {
 
     # 5. regles orphelines. Une regle dont la branche va etre creee par ce plan
     #    n est PAS orpheline : elle deviendra une protection legitime.
+    #    A GitLab wildcard rule (config/*) protects every matching branch: only `*` is a
+    #    wildcard there, so every other pattern character is quoted before matching.
+    local rule_pat=
+    local -a rule_hits
     for nom in ${(ok)has_rule}; do
         (( ${branches[(Ie)$nom]} )) && continue
         (( ${created[(Ie)$nom]} )) && continue
+        if [[ "$nom" == *'*'* ]]; then
+            rule_pat=${${(b)nom}//\\\*/*}
+            rule_hits=(${(M)branches:#${~rule_pat}} ${(M)created:#${~rule_pat}})
+            (( $#rule_hits )) && continue
+        fi
         print -r -- "rule_delete_orphan	$nom"
     done
 
@@ -384,6 +393,25 @@ _work_cfg_json() {
     return 0
 }
 
+# Usage : _work_cfg_json_all PATH (GET, no query string in PATH)
+# Every page of a list (per_page=100) merged into _work_cfg_body. A branch list cut at
+# 100 made step 5 of the plan see live protection rules as orphans and delete them.
+_work_cfg_json_all() {
+    local api_path=$1 page=1 pages= n=
+    while :; do
+        _work_cfg_json GET "$api_path?per_page=100&page=$page" || return 1
+        n=$(print -r -- "$_work_cfg_body" | jq 'if type == "array" then length else "x" end' 2>/dev/null)
+        if [[ "$n" != <-> ]]; then
+            _work_cfg_last_error="unexpected response (not a list)"
+            return 1
+        fi
+        pages+="$_work_cfg_body"$'\n'
+        (( n < 100 )) && break
+        (( page++ ))
+    done
+    _work_cfg_body=$(print -r -- "$pages" | jq -cs 'add // []')
+}
+
 # --- Collecte de l etat distant ---
 
 # Remplit les globales decrivant l etat du repo. Return 2 si le projet n existe pas.
@@ -406,13 +434,13 @@ _work_cfg_collect() {
     _work_cfg_default=$(print -r -- "$proj" | jq -r '.default_branch // ""')
 
     local br rules
-    _work_cfg_json GET "projects/$_work_cfg_pid/repository/branches?per_page=100" || {
+    _work_cfg_json_all "projects/$_work_cfg_pid/repository/branches" || {
         _ui_msg_fail "lecture des branches : $_work_cfg_last_error"; return 1
     }
     br="$_work_cfg_body"
     _work_cfg_branches=$(print -r -- "$br" | jq -r '.[].name')
 
-    _work_cfg_json GET "projects/$_work_cfg_pid/protected_branches?per_page=100" || {
+    _work_cfg_json_all "projects/$_work_cfg_pid/protected_branches" || {
         _ui_msg_fail "lecture des protections : $_work_cfg_last_error"; return 1
     }
     rules="$_work_cfg_body"

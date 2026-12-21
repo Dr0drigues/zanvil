@@ -76,6 +76,8 @@ jobs:
           # protegeait la branche. Elle ne demande ni reseau ni identite git — ses `git
           # commit` portent la leur, faute de quoi trois cas echouaient sur un runner nu.
           bash scripts/tests/work-config-repos.test.sh
+          bash scripts/tests/gitlab-scripts.test.sh
+          bash scripts/tests/docker-clean.test.sh
 
       # « Test binary-absent fallback warnings » a ete retiree. Elle amputait PATH a
       # la main pour prouver qu un module previent quand son binaire manque, ce que le

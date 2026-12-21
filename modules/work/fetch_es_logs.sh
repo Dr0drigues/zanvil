@@ -2,7 +2,8 @@
 # Provenance : la source de verite de ce script est le projet analysis-tools (depot perso)
 # (il reprendra ce script comme fondation).
 # Toute évolution doit se faire là-bas puis être resynchronisée ici.
-# Divergence a reporter la-bas : identifiants par `curl --config -` (es_curl) et DELETE du scroll authentifie (#149).
+# Divergence a reporter la-bas : identifiants par `curl --config -` (es_curl) et DELETE du scroll authentifie (#149),
+# es_request (timeout, echec HTTP/curl/corps non JSON fatal), ZANVIL_WORK_ES_INDEX, track_total_hits.
 set -uo pipefail
 
 usage() {
@@ -198,7 +199,7 @@ if [[ -z "$ES_URL" ]]; then
   echo "Erreur: ZANVIL_WORK_ES_URL non definie (voir env.d/work.zsh)"
   exit 1
 fi
-INDEX="es-apis-*"
+INDEX="${ZANVIL_WORK_ES_INDEX:-es-apis-*}"
 BATCH_SIZE=10000
 
 if [[ -n "$TARGET_DIR" ]]; then
@@ -237,6 +238,20 @@ es_curl() {
   printf 'user = "%s"\n' "$cred" | curl --config - "$@"
 }
 
+# Search/scroll call that fails (return 1, reason on stderr) on a curl error, an HTTP error or a
+# body without hits (proxy page, VPN drop): an empty batch used to pass as "0 docs", exit 0.
+es_request() {
+  local out= rc=0 reason=
+  out=$(es_curl -sS --max-time 120 --fail-with-body "$@") || rc=$?
+  if [[ $rc -eq 0 ]] && jq -e '.hits.hits | type == "array"' >/dev/null 2>&1 <<< "$out"; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  reason=$(jq -r '.error.reason // .error.type // .error // empty' 2>/dev/null <<< "$out")
+  echo "Error: Elasticsearch request failed (curl exit $rc): ${reason:-${out:0:200}}" >&2
+  return 1
+}
+
 write_batch() {
   local resp="$1" file="$2"
   case "$FORMAT" in
@@ -263,7 +278,7 @@ if [[ -n "$SEARCH" ]]; then
   SEARCH_ESC="${SEARCH_ESC//\"/\\\"}"
 
   echo "=== Recherche \"$SEARCH\" (margin ±$MARGIN) ==="
-  search_resp=$(es_curl -s "$ES_URL/$INDEX/_search" \
+  search_resp=$(es_request "$ES_URL/$INDEX/_search" \
     -H 'Content-Type: application/json' \
     -d "{
       \"size\": 0,
@@ -281,7 +296,7 @@ if [[ -n "$SEARCH" ]]; then
         \"min_ts\": { \"min\": { \"field\": \"@timestamp\" }},
         \"max_ts\": { \"max\": { \"field\": \"@timestamp\" }}
       }
-    }")
+    }") || exit 1
 
   match_total=$(echo "$search_resp" | jq -r '.hits.total.value // .hits.total // 0')
   min_iso=$(echo "$search_resp" | jq -r '.aggregations.min_ts.value_as_string // ""')
@@ -305,16 +320,14 @@ if [[ -n "$SEARCH" ]]; then
   echo ""
 fi
 
-mkdir -p "$BATCHES_DIR"
-rm -f "$BATCHES_DIR"/batch_*.ndjson "$BATCHES_DIR"/batch_*.json "$BATCHES_DIR"/batch_*.log
-
 batch_num=1
 
 # Première requête avec scroll
-response=$(es_curl -s "$ES_URL/$INDEX/_search?scroll=5m" \
+response=$(es_request "$ES_URL/$INDEX/_search?scroll=5m" \
   -H 'Content-Type: application/json' \
   -d "{
     \"size\": $BATCH_SIZE,
+    \"track_total_hits\": true,
     \"sort\": [{\"@timestamp\": \"asc\"}],
     \"_source\": true,
     \"query\": {
@@ -334,7 +347,11 @@ response=$(es_curl -s "$ES_URL/$INDEX/_search?scroll=5m" \
         \"minimum_should_match\": 1
       }
     }
-  }")
+  }") || exit 1
+
+# Previous batches are only replaced once the first request succeeded
+mkdir -p "$BATCHES_DIR"
+rm -f "$BATCHES_DIR"/batch_*.ndjson "$BATCHES_DIR"/batch_*.json "$BATCHES_DIR"/batch_*.log
 
 scroll_id=$(echo "$response" | jq -r '._scroll_id')
 total=$(echo "$response" | jq -r '.hits.total.value // .hits.total')
@@ -350,9 +367,14 @@ draw_progress "$fetched" "$total" "$batch_num"
 
 # Scroll pour récupérer le reste
 while [ "$hits" -gt 0 ]; do
-  response=$(es_curl -s "$ES_URL/_search/scroll" \
+  # A failing scroll used to end the loop silently with a truncated export
+  response=$(es_request "$ES_URL/_search/scroll" \
     -H 'Content-Type: application/json' \
-    -d "{\"scroll\": \"5m\", \"scroll_id\": \"$scroll_id\"}")
+    -d "{\"scroll\": \"5m\", \"scroll_id\": \"$scroll_id\"}") || {
+    printf "\n"
+    echo "Error: export truncated after $fetched docs ($batch_num batch(es)) in $BATCHES_DIR/" >&2
+    exit 1
+  }
 
   scroll_id=$(echo "$response" | jq -r '._scroll_id')
   hits=$(echo "$response" | jq -r '.hits.hits | length')
