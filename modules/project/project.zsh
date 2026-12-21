@@ -121,8 +121,13 @@ _project_open() {
     fi
 
     if [[ -f "$repo/.zanvil.local" && ! -e "$wt/.zanvil.local" ]]; then
-        # meme contenu, meme hash : la confiance accordee a l'original vaut pour la copie
         cp -p "$repo/.zanvil.local" "$wt/.zanvil.local"
+        # Trust is per path: the copy gets it only if the original had it
+        if (( $+functions[_zanvil_local_is_trusted] )); then
+            _zanvil_local_read "$wt/.zanvil.local"
+            _zanvil_local_is_trusted "$repo/.zanvil.local" "$REPLY" \
+                && _zanvil_local_trust "$wt/.zanvil.local" "$REPLY"
+        fi
         if ! git -C "$wt" check-ignore -q .zanvil.local; then
             local exclude="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
             mkdir -p "${exclude:h}" && print -r -- .zanvil.local >> "$exclude"

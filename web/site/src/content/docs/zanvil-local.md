@@ -12,11 +12,12 @@ changé est défait en sortant.
 
 1. **Premier `cd`** : zanvil affiche le fichier **en entier** et demande « Autoriser ce
    fichier ? ». C'est exactement ce texte, lu une seule fois, qui est ensuite haché et exécuté.
-2. **Fichier autorisé** : son empreinte SHA-256 est notée dans `$ZANVIL_DIR/.trusted/`. Les
-   `cd` suivants le chargent sans rien demander.
+2. **Fichier autorisé** : son empreinte SHA-256 est notée dans `$ZANVIL_DIR/.trusted/`, avec
+   son chemin absolu. Les `cd` suivants le chargent sans rien demander. L'autorisation vaut pour
+   ce contenu **à cet endroit** : une copie identique dans un autre dossier redemande.
 3. **Fichier modifié** : l'empreinte change, la question revient. Un `git pull` qui modifie le
    fichier ne passe donc jamais en silence.
-4. **Refus** : rien n'est chargé, et la question n'est plus posée de la session pour ce contenu.
+4. **Refus** : rien n'est chargé, et la question n'est plus posée de la session pour ce fichier.
    `zanvil-trust [chemin]` l'autorise plus tard (par défaut, le fichier du dossier courant) et
    recharge aussitôt.
 5. **Sortie du dossier** : les variables exportées reprennent leur valeur d'avant (une variable
@@ -53,5 +54,5 @@ et son `.zanvil.local`, est dans
   utiliser `config.zsh` ou `env.d/`.
 - **Le fichier s'exécute** : c'est du zsh, avec les droits de l'utilisateur. Relire ce que
   l'invite affiche avant d'accepter, surtout dans un dépôt cloné.
-- `project open` copie le `.zanvil.local` du dépôt dans le worktree de la MR ; `project clean`
-  ne le compte pas comme un travail local à garder.
+- `project open` copie le `.zanvil.local` du dépôt dans le worktree de la MR, et autorise la
+  copie si l'original l'était ; `project clean` ne le compte pas comme un travail local à garder.
