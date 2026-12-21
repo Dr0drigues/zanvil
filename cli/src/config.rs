@@ -3,6 +3,10 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Auto-update defaults, the same as rc.zsh applies when config.zsh has no line.
+pub const DEFAULT_UPDATE_FREQUENCY: u32 = 1;
+pub const DEFAULT_UPDATE_MODE: &str = "auto";
+
 /// Returns the path to the zanvil directory.
 /// Uses $ZANVIL_DIR if set, otherwise falls back to ~/.zanvil.
 pub fn zanvil_dir() -> PathBuf {

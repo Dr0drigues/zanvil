@@ -85,7 +85,7 @@ impl App {
         let au_enabled = extract_bool(&config_content, "ZANVIL_AUTO_UPDATE", true);
         let au_frequency: u32 = extract_value(&config_content, "ZANVIL_UPDATE_FREQUENCY")
             .parse()
-            .unwrap_or(7);
+            .unwrap_or(config::DEFAULT_UPDATE_FREQUENCY);
         let au_mode = extract_value(&config_content, "ZANVIL_UPDATE_MODE")
             .trim_matches('"')
             .to_string();
@@ -109,7 +109,7 @@ impl App {
             au_enabled,
             au_frequency,
             au_mode: if au_mode.is_empty() {
-                "prompt".to_string()
+                config::DEFAULT_UPDATE_MODE.to_string()
             } else {
                 au_mode
             },

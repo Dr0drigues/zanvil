@@ -84,14 +84,6 @@ fn export(output: &str) {
     let theme_light = extract_value(&content, "ZANVIL_THEME_LIGHT");
     let theme_dark = extract_value(&content, "ZANVIL_THEME_DARK");
 
-    // Read auto-update settings
-    let au_enabled = extract_value(&content, "ZANVIL_AUTO_UPDATE") == "true";
-    let au_freq: u32 = extract_value(&content, "ZANVIL_UPDATE_FREQUENCY")
-        .parse()
-        .unwrap_or(7);
-    let au_mode = extract_value(&content, "ZANVIL_UPDATE_MODE")
-        .trim_matches('"')
-        .to_string();
 
     // Version
     let ui_path = config::zanvil_dir().join("core/ui.zsh");
@@ -120,15 +112,7 @@ fn export(output: &str) {
         // Les plugins etaient exportes comme un tableau vide en dur. Un poste qui en
         // declarait les perdait a la synchronisation, sans que rien ne le signale.
         plugins: config::parse_array(&content, "ZANVIL_PLUGINS"),
-        auto_update: AutoUpdateConfig {
-            enabled: au_enabled,
-            frequency: au_freq,
-            mode: if au_mode.is_empty() {
-                "prompt".to_string()
-            } else {
-                au_mode
-            },
-        },
+        auto_update: auto_update_from(&content),
     };
 
     let output_path = if output.starts_with('/') {
@@ -152,6 +136,19 @@ fn export(output: &str) {
             }
         }
         Err(e) => eprintln!("{} Serialisation: {}", "✗".red(), e),
+    }
+}
+
+/// Auto-update settings of config.zsh, with rc.zsh defaults for a missing key: an
+/// export must not turn into `ZANVIL_AUTO_UPDATE=false` on the importing machine.
+fn auto_update_from(content: &str) -> AutoUpdateConfig {
+    let mode = extract_value(content, "ZANVIL_UPDATE_MODE");
+    AutoUpdateConfig {
+        enabled: extract_value(content, "ZANVIL_AUTO_UPDATE") != "false",
+        frequency: extract_value(content, "ZANVIL_UPDATE_FREQUENCY")
+            .parse()
+            .unwrap_or(config::DEFAULT_UPDATE_FREQUENCY),
+        mode: if mode.is_empty() { config::DEFAULT_UPDATE_MODE.to_string() } else { mode },
     }
 }
 
@@ -446,6 +443,14 @@ mod tests {
         let mut t = sync("", "KUBE", "");
         t.theme = "../../tmp/p".to_string();
         assert_eq!(invalid_fields(&t), ["theme"]);
+    }
+
+    #[test]
+    fn export_defaults_auto_update_like_rc_zsh() {
+        let au = auto_update_from("ZANVIL_MODULE_KUBE=true\n");
+        assert!(au.enabled);
+        assert_eq!(au.frequency, 1);
+        assert_eq!(au.mode, "auto");
     }
 
     #[test]
