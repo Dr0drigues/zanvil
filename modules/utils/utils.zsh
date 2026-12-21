@@ -30,10 +30,13 @@ bak() {
         echo -e "${_ui_bold}Usage:${_ui_nc} bak <filename>"
         return 1
     fi
-    local timestamp
-    timestamp=$(date +%Y-%m-%d_%H%M%S)
-    cp "$1" "$1.bak.$timestamp"
-    _ui_msg_ok "Backup cree : $1.bak.$timestamp"
+    if [[ ! -f "$1" ]]; then
+        _ui_msg_fail "bak: not a regular file: $1"
+        return 1
+    fi
+    local dst="$1.bak.$(date +%Y-%m-%d_%H%M%S)"
+    cp -p -- "$1" "$dst" || return 1
+    _ui_msg_ok "Backup created: $dst"
 }
 
 # Rend un fichier executable rapidement

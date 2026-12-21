@@ -355,7 +355,7 @@ alias gpr='zanvil-gitlab-browse -m'
 unfunction load_gitlab_aliases
 
 ### PAT EXPIRATION CHECK (silencieux au startup) ###
-# Alerte une seule fois par session si le token expire dans < 14 jours
+# Warns when the token expires in < 14 days; at most one API call per 24 h, not per shell
 if [[ -n "$GITLAB_TOKEN" ]] && command -v jq &>/dev/null; then
     _zanvil_pat_check() {
         [[ -z "${GITLAB_BASE_DOMAIN:-}" ]] && { _ui_msg_fail "GITLAB_BASE_DOMAIN non defini (voir env.d/gitlab.zsh)"; return 1; }
@@ -375,5 +375,14 @@ if [[ -n "$GITLAB_TOKEN" ]] && command -v jq &>/dev/null; then
             fi
         fi
     }
-    _zanvil_pat_check &!
+    _zanvil_pat_check_daily() {
+        local dir="${XDG_CACHE_HOME:-$HOME/.cache}/zanvil" last
+        local stamp="$dir/.last_pat_check"
+        zmodload -F zsh/datetime p:EPOCHSECONDS
+        [[ -r "$stamp" ]] && last=$(<"$stamp")
+        [[ "$last" == <-> ]] && (( EPOCHSECONDS - last < 86400 )) && return 0
+        mkdir -p "$dir" 2>/dev/null && print -r -- "$EPOCHSECONDS" > "$stamp"
+        _zanvil_pat_check </dev/null &!
+    }
+    _zanvil_pat_check_daily
 fi

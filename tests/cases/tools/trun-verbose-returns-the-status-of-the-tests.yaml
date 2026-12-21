@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# In verbose mode the tests run through `| tee`, and trun used to return the status of
+# tee: failing tests came back as a success. A stub npm stands for a failing test run.
+name: trun-verbose-returns-the-status-of-the-tests
+weight: 5
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/tools/test_runner.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+  call:
+    - "eval"
+    - |
+      cd "$(mktemp -d)" && mkdir bin
+      print '{"scripts":{"test":"jest"},"devDependencies":{"jest":"1"}}' > package.json
+      print -l '#!/bin/sh' 'echo "Tests: 1 failed"' 'exit 3' > bin/npm && chmod +x bin/npm
+      PATH="$PWD/bin:$PATH" trun -v >/dev/null; echo "rc=$?"
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["rc=3"]

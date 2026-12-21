@@ -43,14 +43,16 @@ trun() {
     # Construction et exécution de la commande
     local cmd=$(_trun_build_cmd "$runner" "$coverage" "$pattern")
 
+    local exit_code
     if $verbose; then
         eval "$cmd" 2>&1 | tee "$tmp_file"
+        # status of the tests, not of tee
+        exit_code=${pipestatus[1]}
     else
         # Lancement avec spinner
         _trun_spinner "$runner" "$cmd" "$tmp_file"
+        exit_code=$?
     fi
-
-    local exit_code=$?
 
     # Formatage de la sortie
     local result=$(_trun_format_output "$tmp_file" "$runner" "$coverage" "$exit_code")

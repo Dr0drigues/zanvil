@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# A column-0 comment inside the removed block used to end the removal: the rest of the
+# block (User, IdentityFile) stayed and attached itself to the previous Host. The block
+# now ends at the next Host or Match line only; a comment right before that line is kept,
+# as it describes the next block. The file is a temporary one, never ~/.ssh/config.
+name: ssh-remove-drops-the-whole-block-past-a-comment
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/ssh/ssh_manager.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+  call:
+    - "eval"
+    - |
+      SSH_CONFIG_FILE=$(mktemp -d)/config
+      print -l 'Host keep' '  HostName 192.0.2.1' '' 'Host old' '  HostName 192.0.2.9' \
+        '# prod bastion' '  User root' '  IdentityFile ~/.ssh/old_key' '' \
+        '# next block' 'Host other' '  HostName 192.0.2.2' > $SSH_CONFIG_FILE
+      print y | ssh_remove old >/dev/null; echo "rc=$?"
+      command cat $SSH_CONFIG_FILE
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["rc=0", "Host keep", "192.0.2.1", "# next block", "Host other", "192.0.2.2"]
+    absent: ["Host old", "192.0.2.9", "prod bastion", "User root", "old_key"]
