@@ -202,6 +202,16 @@ pub fn run() {
         issues += 1;
     }
 
+    // ── Auto-update ───────────────────────────────────────────────────────
+    // A blocked update only notifies once per HEAD: doctor keeps it visible.
+    if let Some(reason) = update_paused_reason(&env_dir) {
+        warnings += 1;
+        print_section(
+            "Update",
+            &format!("{}  auto-update paused: {}", "⚠".yellow(), reason),
+        );
+    }
+
     // ── Binaire ───────────────────────────────────────────────────────────
     // Une delegation zsh retombe sur son repli quand ce binaire manque du PATH, et
     // elle le fait silencieusement : ~/.local/bin a porte zsh-env-cli v3.0.0 pendant
@@ -501,6 +511,16 @@ pub fn run() {
     }
 }
 
+/// Why the background auto-update is paused, read from the `.update_blocked` marker
+/// that `core/lifecycle/auto_update.zsh` writes as "<message> <HEAD sha>".
+fn update_paused_reason(dir: &Path) -> Option<String> {
+    let content = fs::read_to_string(dir.join(".update_blocked")).ok()?;
+    let line = content.trim();
+    let msg = line.rsplit_once(' ').map_or(line, |(m, _)| m);
+    let msg = msg.strip_prefix("zanvil : ").unwrap_or(msg);
+    (!msg.is_empty()).then(|| msg.to_string())
+}
+
 /// Les réglages posés sous l'ancien nom `ZSH_ENV_*` alors que le code lit `ZANVIL_*`.
 ///
 /// Rend les paires (ancien, nouveau), triées et sans doublon.
@@ -568,5 +588,27 @@ fn collect_zanvil_names(dir: &Path, out: &mut std::collections::BTreeSet<String>
                 rest = &tail[end.max(1)..];
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_paused_reason_reads_the_marker() {
+        let dir = std::env::temp_dir().join(format!("zanvil-doctor-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(update_paused_reason(&dir), None);
+        fs::write(
+            dir.join(".update_blocked"),
+            "zanvil : mise à jour en attente: modifications locales 0123abcd\n",
+        )
+        .unwrap();
+        assert_eq!(
+            update_paused_reason(&dir).as_deref(),
+            Some("mise à jour en attente: modifications locales")
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

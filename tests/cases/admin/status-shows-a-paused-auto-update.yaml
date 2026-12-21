@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# A blocked auto-update (local changes, diverged history...) was notified once per HEAD
+# and then forgotten. zanvil-status now shows it while the .update_blocked marker exists.
+name: status-shows-a-paused-auto-update
+weight: 5
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/commands/commands.zsh"]
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); ZANVIL_DIR=$T ZANVIL_MODULE_MISE=false
+      zanvil-status | grep -c 'auto-update paused'
+      print -r -- "zanvil : update on hold: local changes 0123abcd" > $T/.update_blocked
+      zanvil-status | grep 'auto-update paused'
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains: ["0", "auto-update paused: update on hold: local changes"]
+    absent: ["0123abcd"]
