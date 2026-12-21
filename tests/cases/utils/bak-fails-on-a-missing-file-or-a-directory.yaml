@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# bak used to ignore the result of cp: `bak missing` or `bak somedir` announced a backup
+# and returned 0. A regular file is still copied, the other two must fail.
+name: bak-fails-on-a-missing-file-or-a-directory
+weight: 5
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/utils/utils.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+  call:
+    - "eval"
+    - |
+      cd "$(mktemp -d)" && mkdir somedir && print data > file
+      bak missing; echo "missing=$?"
+      bak somedir; echo "dir=$?"
+      bak file >/dev/null; echo "file=$? $(command ls file.bak.* | wc -l | tr -d ' ')"
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains: ["missing=1", "dir=1", "file=0 1"]
+    absent: ["Backup created: missing", "Backup created: somedir"]
