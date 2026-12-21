@@ -4,10 +4,19 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  # Manual release: branches named fix/* (or anything outside the patterns below) never
+  # trigger one on merge, so their changes would otherwise wait for the next feat/* PR.
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -27,10 +36,13 @@ jobs:
         id: bump
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          MANUAL_BUMP: ${{ inputs.bump }}
         run: |
           echo "Source branch: $BRANCH"
 
-          if [[ "$BRANCH" == breaking/* ]]; then
+          if [[ -n "$MANUAL_BUMP" ]]; then
+            echo "type=$MANUAL_BUMP" >> $GITHUB_OUTPUT
+          elif [[ "$BRANCH" == breaking/* ]]; then
             echo "type=major" >> $GITHUB_OUTPUT
           elif [[ "$BRANCH" == hotfix/* ]]; then
             echo "type=patch" >> $GITHUB_OUTPUT
