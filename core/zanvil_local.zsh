@@ -5,7 +5,8 @@
 #
 # En entrant dans un dossier, toute la chaine des .zanvil.local est appliquee, du plus haut
 # vers le dossier courant (l'enfant l'emporte sur le parent). Borne : $HOME n'est pas couvert
-# (config.zsh et env.d/ servent au global). Trust par sha256 du contenu, fichier par fichier ;
+# (config.zsh et env.d/ servent au global). Trust per file: sha256 of the content AND the
+# absolute path (the trust file lists one path per line), so an identical copy elsewhere asks;
 # refuser un parent coupe l'heritage en dessous, et un refus n'est plus redemande de la
 # session. Au dechargement, les variables exportees reprennent leur valeur d'avant et les
 # fonctions definies par les fichiers sont retirees.
@@ -13,7 +14,8 @@
 _ZANVIL_LOCAL_TRUST_DIR="${ZANVIL_DIR:-$HOME/.zanvil}/.trusted"
 typeset -ga _ZANVIL_LOCAL_FILES      # pile appliquee (racine -> feuille)
 typeset -ga _ZANVIL_LOCAL_FUNCS      # fonctions definies par la pile
-typeset -ga _ZANVIL_LOCAL_DENIED     # hashes refuses pendant la session
+typeset -ga _ZANVIL_LOCAL_WANTED     # last stack attempted, applied or refused (chpwd compares it)
+typeset -ga _ZANVIL_LOCAL_DENIED     # "<hash> <path>" refused during the session
 # Variables exportees touchees par la pile : nom -> "-" (absente avant) ou "+<valeur d'avant>".
 typeset -gA _ZANVIL_LOCAL_SAVED
 
@@ -29,18 +31,26 @@ _zanvil_local_hash() {
     print -rn -- "$1" | shasum -a 256 2>/dev/null | awk '{print $1}'
 }
 
+# Usage : _zanvil_local_is_trusted <fichier> <contenu>
+# The trust file of the content hash must list this file's path. Lines are resolved too, so
+# a path recorded before symlinks were resolved still matches.
 _zanvil_local_is_trusted() {
-    local hash=$(_zanvil_local_hash "$1")
-    [[ -n "$hash" && -f "$_ZANVIL_LOCAL_TRUST_DIR/$hash" ]]
+    local hash=$(_zanvil_local_hash "$2") line=
+    local tf="$_ZANVIL_LOCAL_TRUST_DIR/$hash"
+    [[ -n "$hash" && -f "$tf" ]] || return 1
+    for line in "${(@f)$(<"$tf")}"; do
+        [[ -n "$line" && "${line:A}" == "${1:A}" ]] && return 0
+    done
+    return 1
 }
 
-# Usage : _zanvil_local_trust <fichier> <contenu>
+# Usage : _zanvil_local_trust <fichier> <contenu> ; adds the path to the content's trust file
 _zanvil_local_trust() {
     local hash=$(_zanvil_local_hash "$2")
     [[ -n "$hash" ]] || return 1
     mkdir -p "$_ZANVIL_LOCAL_TRUST_DIR"
-    print -r -- "$1" > "$_ZANVIL_LOCAL_TRUST_DIR/$hash"
-    _ZANVIL_LOCAL_DENIED=("${(@)_ZANVIL_LOCAL_DENIED:#$hash}")
+    _zanvil_local_is_trusted "$1" "$2" || print -r -- "${1:A}" >> "$_ZANVIL_LOCAL_TRUST_DIR/$hash"
+    _ZANVIL_LOCAL_DENIED=("${(@)_ZANVIL_LOCAL_DENIED:#$hash ${1:A}}")
 }
 
 # Pile voulue dans reply : les .zanvil.local entre $HOME (exclu) et le dossier courant,
@@ -59,8 +69,8 @@ _zanvil_local_stack() {
 _zanvil_local_approve() {
     local file="$1" content hash response
     _zanvil_local_read "$file"; content=$REPLY
-    if ! _zanvil_local_is_trusted "$content"; then
-        hash=$(_zanvil_local_hash "$content")
+    if ! _zanvil_local_is_trusted "$file" "$content"; then
+        hash="$(_zanvil_local_hash "$content") ${file:A}"
         (( ${_ZANVIL_LOCAL_DENIED[(Ie)$hash]} )) && return 1
         echo ""
         echo -e "${_ui_yellow}[zanvil]${_ui_nc} Fichier .zanvil.local detecte dans ${_ui_bold}${file:h}${_ui_nc}"
@@ -117,6 +127,7 @@ _zanvil_local_apply() {
 # Restaure l'environnement d'avant la pile : une variable modifiee (PATH) reprend sa valeur,
 # une variable ajoutee est retiree, une fonction definie est supprimee.
 _zanvil_local_unload() {
+    _ZANVIL_LOCAL_WANTED=()
     (( ${#_ZANVIL_LOCAL_FILES} )) || return 0
     local n
     for n in ${(k)_ZANVIL_LOCAL_SAVED}; do
@@ -132,14 +143,17 @@ _zanvil_local_unload() {
     _ZANVIL_LOCAL_SAVED=()
 }
 
-# Hook chpwd : la pile voulue differe de celle appliquee -> decharge puis recharge la chaine.
+# Hook chpwd : the wanted stack differs from the last one attempted -> unload, then reload.
 # Un sous-dossier sans fichier garde donc la pile de son parent ; un dossier voisin au nom
 # proche (app-prod a cote de app) n'en herite pas.
 _zanvil_local_chpwd() {
     local -a reply
     _zanvil_local_stack
-    [[ "${(pj:\0:)reply}" == "${(pj:\0:)_ZANVIL_LOCAL_FILES}" ]] && return 0
+    # Compared with the stack attempted, not the one applied: a refused child must not make
+    # every later cd in its subtree unload and re-run the parents.
+    [[ "${(pj:\0:)reply}" == "${(pj:\0:)_ZANVIL_LOCAL_WANTED}" ]] && return 0
     _zanvil_local_unload
+    _ZANVIL_LOCAL_WANTED=("${reply[@]}")
     (( ${#reply} )) && _zanvil_local_apply "${reply[@]}"
     return 0
 }

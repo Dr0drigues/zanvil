@@ -187,6 +187,25 @@ git -C "$WT" status --porcelain | assert_equals "ignore dans le worktree" ""
 { [[ -e "$REPO/.gitignore" || -e "$WT/.gitignore" ]] && echo touche || echo intact; } \
     | assert_equals ".gitignore versionne non touche" "intact"
 
+echo ".zanvil.local trust follows the original"
+# Trust is per path: the copy is trusted only when the original was.
+po_trust() {  # <trust the original: yes|no>
+    fresh
+    git clone -q "$BARE" "$REPO"
+    printf 'export X=1\n' > "$REPO/.zanvil.local"
+    PATH="$TPATH" ZANVIL_ORCA_BIN=/nonexistent WORK_DIR="$W" ZANVIL_DIR="$ROOT" zsh -f -c '
+        source "$ZANVIL_DIR/core/ui.zsh"; source "$ZANVIL_DIR/core/zanvil_local.zsh"
+        _ZANVIL_LOCAL_TRUST_DIR=$2
+        _zanvil_local_read "$3/.zanvil.local"
+        [[ $5 == yes ]] && _zanvil_local_trust "$3/.zanvil.local" "$REPLY"
+        source "$ZANVIL_DIR/modules/project/project.zsh"; project open "$1" >/dev/null 2>&1
+        _zanvil_local_read "$4/.zanvil.local"
+        _zanvil_local_is_trusted "$4/.zanvil.local" "$REPLY" && echo trusted || echo untrusted
+    ' _ "$URL" "$TEST_TMPDIR/trust-$1" "$REPO" "$WT" "$1" 2>/dev/null
+}
+po_trust yes | assert_equals "copy of a trusted file trusted" "trusted"
+po_trust no | assert_equals "copy of an untrusted file untrusted" "untrusted"
+
 echo "worktree efface a la main"
 fresh
 po
