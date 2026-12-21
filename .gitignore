@@ -1,8 +1,11 @@
 # MacOS indexing file
 .DS_STORE
 
-# Backup files
+# Backup files (timestamped copies of config.zsh / env.d may hold secrets)
 *.bak
+*.bak-*
+*.bak.*
+*.pre-import
 
 # IDEs
 .idea
