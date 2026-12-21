@@ -32,6 +32,10 @@ zanvil-docker-clean() {
 
     local total_items=0 total_freed=""
 
+    # Listed once, before any prune: pruning containers orphans their anonymous volumes, which the
+    # dry-run never showed. Anonymous only (64 hex chars), like `volume prune`: named ones hold kept data.
+    local volumes=$(docker volume ls -q -f dangling=true 2>/dev/null | grep -E '^[0-9a-f]{64}$')
+
     # --- 1. Containers stoppes ---
     local stopped=$(docker ps -a -q -f status=exited -f status=created 2>/dev/null)
     local stopped_count=0
@@ -100,8 +104,7 @@ zanvil-docker-clean() {
         fi
     fi
 
-    # --- 3. Volumes orphelins ---
-    local volumes=$(docker volume ls -q -f dangling=true 2>/dev/null)
+    # --- 3. Volumes orphelins (list computed before any prune) ---
     local vol_count=0
     [[ -n "$volumes" ]] && vol_count=$(echo "$volumes" | wc -l | tr -d ' ')
 
@@ -112,7 +115,7 @@ zanvil-docker-clean() {
     else
         ((total_items += vol_count))
         if [[ "$do_apply" == "true" ]]; then
-            docker volume prune -f &>/dev/null
+            docker volume rm ${(f)volumes} &>/dev/null
             _ui_ok "" "${vol_count} supprime(s)"
         else
             _ui_msg_info "${vol_count} orphelin(s)"
