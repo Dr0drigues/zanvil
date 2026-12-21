@@ -90,7 +90,6 @@ Tout fichier retiré de `$HOME` est **déplacé** dans `~/.zanvil-backup/<AAAAMM
 | `zanvil audit` | Audit de sécurité avancé |
 | `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship |
 | `zanvil modules` | Gestion des modules (list, enable, disable) |
-| `zanvil bench [-r N]` | Temps de démarrage du shell sur N exécutions (défaut : 5) |
 | `zanvil sync` | Export, import et comparaison de la config (export, import, diff) |
 | `zanvil update [--check]` | Met à jour zanvil ; `--check` vérifie seulement |
 | `zanvil conflicts` | Déclarations en double dans les fichiers zsh (appelé par `zanvil-doctor-conflicts`) |

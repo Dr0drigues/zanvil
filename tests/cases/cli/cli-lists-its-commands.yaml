@@ -23,7 +23,6 @@ expect:
       - "audit"
       - "context"
       - "modules"
-      - "bench"
       - "sync"
       - "update"
       - "project"

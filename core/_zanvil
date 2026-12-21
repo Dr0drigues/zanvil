@@ -185,14 +185,6 @@ esac
     ;;
 esac
 ;;
-(bench)
-_arguments "${_arguments_options[@]}" : \
-'-r+[Number of runs]:RUNS:_default' \
-'--runs=[Number of runs]:RUNS:_default' \
-'-h[Print help]' \
-'--help[Print help]' \
-&& ret=0
-;;
 (sync)
 _arguments "${_arguments_options[@]}" : \
 '-h[Print help]' \
@@ -470,10 +462,6 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
-(bench)
-_arguments "${_arguments_options[@]}" : \
-&& ret=0
-;;
 (sync)
 _arguments "${_arguments_options[@]}" : \
 ":: :_zanvil__help__sync_commands" \
@@ -571,7 +559,6 @@ _zanvil_commands() {
 'audit:Run security audit' \
 'context:Show current context' \
 'modules:Manage zanvil modules' \
-'bench:Benchmark shell startup time' \
 'sync:Sync configuration between machines' \
 'update:Self-update zanvil' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
@@ -589,11 +576,6 @@ _zanvil_commands() {
 _zanvil__audit_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil audit commands' commands "$@"
-}
-(( $+functions[_zanvil__bench_commands] )) ||
-_zanvil__bench_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil bench commands' commands "$@"
 }
 (( $+functions[_zanvil__completions_commands] )) ||
 _zanvil__completions_commands() {
@@ -669,7 +651,6 @@ _zanvil__help_commands() {
 'audit:Run security audit' \
 'context:Show current context' \
 'modules:Manage zanvil modules' \
-'bench:Benchmark shell startup time' \
 'sync:Sync configuration between machines' \
 'update:Self-update zanvil' \
 'conflicts:Report duplicate declarations across the project'\''s zsh files' \
@@ -687,11 +668,6 @@ _zanvil__help_commands() {
 _zanvil__help__audit_commands() {
     local commands; commands=()
     _describe -t commands 'zanvil help audit commands' commands "$@"
-}
-(( $+functions[_zanvil__help__bench_commands] )) ||
-_zanvil__help__bench_commands() {
-    local commands; commands=()
-    _describe -t commands 'zanvil help bench commands' commands "$@"
 }
 (( $+functions[_zanvil__help__completions_commands] )) ||
 _zanvil__help__completions_commands() {

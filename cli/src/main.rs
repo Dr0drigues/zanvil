@@ -33,12 +33,6 @@ enum Commands {
         #[command(subcommand)]
         action: ModulesAction,
     },
-    /// Benchmark shell startup time
-    Bench {
-        /// Number of runs
-        #[arg(short, long, default_value = "5")]
-        runs: u32,
-    },
     /// Sync configuration between machines
     Sync {
         #[command(subcommand)]
@@ -81,7 +75,6 @@ fn main() {
         Commands::Audit => cmd::audit::run(),
         Commands::Context => cmd::context::run(),
         Commands::Modules { action } => cmd::modules::run(action),
-        Commands::Bench { runs } => cmd::bench::run(runs),
         Commands::Update { check } => cmd::update::run(check),
         Commands::Conflicts => cmd::conflicts::run(),
         Commands::Convert(args) => {
