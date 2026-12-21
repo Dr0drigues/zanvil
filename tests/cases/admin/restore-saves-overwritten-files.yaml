@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# zanvil-restore overwrote ~/.secrets and ~/.gitlab_secrets without any copy: picking
+# the wrong backup lost the current secrets. The files it replaces are now saved in a
+# pre-restore-<ts> backup, restorable like any other.
+name: restore-saves-overwritten-files
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/commands/admin.zsh"]
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); export HOME=$T ZANVIL_DIR=$T/z
+      mkdir -p $ZANVIL_DIR/backups/20200101_000000
+      echo old > $ZANVIL_DIR/backups/20200101_000000/.secrets
+      echo current > $HOME/.secrets
+      zanvil-restore 20200101_000000 >/dev/null 2>&1
+      echo "rc=$? now=$(<$HOME/.secrets) saved=$(command cat $ZANVIL_DIR/backups/pre-restore-*/.secrets)"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["rc=0 now=old saved=current"]

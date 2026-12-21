@@ -405,7 +405,11 @@ zanvil-restore() {
     _ui_msg_info "Restauration depuis $selected:"
     echo ""
 
-    for f in "$src"/*; do
+    # Copy of what gets overwritten, listed by zanvil-restore like any backup.
+    local pre="$backup_dir/pre-restore-$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$pre" && chmod 700 "$pre" || return 1
+
+    for f in "$src"/*(ND); do
         local name="$(basename "$f")"
         local target=
 
@@ -426,12 +430,20 @@ zanvil-restore() {
             fi
         fi
 
+        if [[ -f "$target" ]]; then
+            cp -p "$target" "$pre/$name" && chmod 600 "$pre/$name" || {
+                _ui_msg_fail "Could not save $target, restore stopped"
+                return 1
+            }
+        fi
         cp "$f" "$target"
         chmod 600 "$target"
         _ui_msg_ok "$name → $target"
     done
 
     _ui_separator
+    rmdir "$pre" 2>/dev/null || \
+        _ui_msg_info "Previous files saved in ${pre:t} (zanvil-restore ${pre:t} to undo)"
     _ui_msg_info "Rechargez avec: ss"
 }
 
