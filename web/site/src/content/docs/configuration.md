@@ -24,7 +24,7 @@ La configuration est répartie dans `core/` :
 | `core/loader.zsh` | Découverte et chargement des modules |
 | `core/hooks.zsh` | Init des outils (starship, fzf, mise, zoxide, direnv, `.zanvil.local`) |
 | `core/completions.zsh` | Complétions des commandes core |
-| `core/commands/` | Commandes `zanvil-*` : `commands.zsh`, `admin.zsh`, `theme.zsh`, `setup.zsh`, `check_env_deps.zsh` |
+| `core/commands/` | Commandes `zanvil-*` : `commands.zsh`, `admin.zsh`, `theme.zsh`, `setup.zsh` |
 | `core/lifecycle/` | Cycle de vie : `auto_update.zsh`, `migrate.zsh`, `sync.zsh` |
 
 ## Modules

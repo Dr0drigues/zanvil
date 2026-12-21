@@ -31,7 +31,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 │   ├── hooks.zsh       # Init outils (starship, fzf, mise, zoxide, direnv, .zanvil.local)
 │   ├── zanvil_local.zsh # Fonctions .zanvil.local (trust, load/unload avec restauration)
 │   ├── completions.zsh # Completions des commandes core
-│   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, check_env_deps, dotfiles)
+│   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, dotfiles)
 │   └── lifecycle/      # Migration, sync, auto-update (auto_update, migrate, sync) ; auto-update en arriere-plan (ff-only de main) + rechargement des shells ouverts au precmd
 ├── modules/            # Features modulaires (init.zsh + completions.zsh par module)
 │   ├── git/            # git_bulk, git_hooks, git_change_author, git_root
