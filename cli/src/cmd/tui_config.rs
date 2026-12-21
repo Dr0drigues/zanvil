@@ -65,7 +65,7 @@ impl App {
                 let path = entry.path();
                 if path.is_dir() && path.join("prompt.toml").exists() {
                     themes.push(entry.file_name().to_string_lossy().to_string());
-                } else if path.extension().map_or(false, |e| e == "toml") {
+                } else if path.extension().is_some_and(|e| e == "toml") {
                     let name = path.file_stem().unwrap().to_string_lossy().to_string();
                     if !themes.contains(&name) {
                         themes.push(name);
@@ -204,20 +204,16 @@ fn run_app(
                 KeyCode::Up | KeyCode::Char('k') => match app.active_tab {
                     0 => list_prev(&mut app.module_state, app.modules.len()),
                     1 => list_prev(&mut app.theme_state, app.themes.len()),
-                    2 => {
-                        if app.au_selected > 0 {
-                            app.au_selected -= 1;
-                        }
+                    2 if app.au_selected > 0 => {
+                        app.au_selected -= 1;
                     }
                     _ => {}
                 },
                 KeyCode::Down | KeyCode::Char('j') => match app.active_tab {
                     0 => list_next(&mut app.module_state, app.modules.len()),
                     1 => list_next(&mut app.theme_state, app.themes.len()),
-                    2 => {
-                        if app.au_selected < 2 {
-                            app.au_selected += 1;
-                        }
+                    2 if app.au_selected < 2 => {
+                        app.au_selected += 1;
                     }
                     _ => {}
                 },

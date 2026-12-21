@@ -97,6 +97,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -107,8 +109,13 @@ jobs:
             cli/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('cli/Cargo.lock') }}
 
-      - name: Build CLI
-        run: cd cli && cargo build --release
+      # The cases job builds the release binary it needs; this job runs the unit tests
+      # and lint, which no other job did.
+      - name: Test CLI
+        run: cd cli && cargo test --locked
+
+      - name: Lint CLI
+        run: cd cli && cargo clippy --all-targets --locked -- -D warnings
 
       # « Test CLI commands » a ete retiree : elle lancait cinq commandes, trois
       # terminees par || true, sans asserter quoi que ce soit d aucune sortie —

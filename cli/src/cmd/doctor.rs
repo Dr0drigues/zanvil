@@ -46,8 +46,11 @@ fn print_header(title: &str) {
     println!("└{}┘", border);
 }
 
+/// Reads a tool version, None when the tool cannot tell.
+type VersionFn = fn() -> Option<String>;
+
 fn print_section(label: &str, content: &str) {
-    print!("{:<14} {}\n", label.bold(), content);
+    println!("{:<14} {}", label.bold(), content);
 }
 
 fn print_separator(width: usize) {
@@ -326,7 +329,7 @@ pub fn run() {
     print_section("Recommandes", &rec_parts.join("  "));
 
     // ── Kubernetes tools ──────────────────────────────────────────────────
-    let kube_tools: Vec<(&str, Option<fn() -> Option<String>>)> = vec![
+    let kube_tools: Vec<(&str, Option<VersionFn>)> = vec![
         ("kubectl", Some(kubectl_version as fn() -> Option<String>)),
         ("kubelogin", None),
         ("az", Some(az_version as fn() -> Option<String>)),

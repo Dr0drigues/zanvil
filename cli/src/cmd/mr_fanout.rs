@@ -468,6 +468,8 @@ pub fn run(args: MrFanoutArgs) {
     }
 }
 
+// One call per target; a struct for these values would only be passed here.
+#[allow(clippy::too_many_arguments)]
 fn process_target(
     target: &str,
     new_branch: &str,

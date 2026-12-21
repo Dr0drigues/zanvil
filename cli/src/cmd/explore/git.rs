@@ -40,7 +40,7 @@ pub fn state(dir: &Path) -> Option<GitState> {
 
 pub fn clone(url: &str, dest: &Path) -> Result<(), String> {
     let existait = dest.exists();
-    if existait && !dest.read_dir().map_or(false, |mut d| d.next().is_none()) {
+    if existait && !dest.read_dir().is_ok_and(|mut d| d.next().is_none()) {
         return Err(format!("existe déjà : {}", dest.display()));
     }
     if let Some(parent) = dest.parent() {
