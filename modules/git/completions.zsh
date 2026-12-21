@@ -48,7 +48,7 @@ compdef _git_bulk_cmd zanvil-git-bulk gbulk gbco gbst gbbr gbl gbm gbprune
 
 _hooks_cmd() {
     local hooks_dir
-    hooks_dir=$(git rev-parse --git-dir 2>/dev/null)/hooks
+    hooks_dir=$(git rev-parse --path-format=absolute --git-path hooks 2>/dev/null)
 
     local hooks=()
     if [[ -d "$hooks_dir" ]]; then
