@@ -3,6 +3,8 @@
 # #158 (B) : sur un contexte protege (*prod*|*prd* par defaut), une commande kubectl qui
 # modifie le cluster demande de retaper le nom du contexte ou son alias. La lecture seule,
 # --dry-run et les contextes non proteges passent sans question ; sans terminal, refus.
+# Audit: a global flag with a value before the verb, --dry-run=none, run/exec/debug/expose/cp
+# and --kubeconfig no longer slip past the guard.
 # Un faux kubectl journalise ce qui part vraiment ; un fichier tient lieu de terminal.
 name: kubectl-guard-asks-before-changing-a-protected-context
 weight: 8
@@ -17,7 +19,7 @@ setup:
     - |
       w=$(mktemp -d); mkdir -p $w/bin $w/home/.kube; HOME=$w/home
       print 'app-prd=aks-exemple-prd-001' > $HOME/.kube/.context_aliases
-      print -l '#!/bin/sh' 'if [ "$1 $2" = "config current-context" ]; then echo "$FAKE_CTX"; else echo "PARTI $*"; fi' > $w/bin/kubectl; chmod +x $w/bin/kubectl
+      print -l '#!/bin/sh' 'if [ "$1 $2" = "config current-context" ]; then if [ "$3" = --kubeconfig ]; then cat "$4"; else echo "$FAKE_CTX"; fi; else echo "PARTI $*"; fi' > $w/bin/kubectl; chmod +x $w/bin/kubectl
       path=($w/bin $path)
       source $ZANVIL_DIR/modules/kube/kube_guard.zsh
       _KUBE_GUARD_TTY=$w/tty
@@ -30,8 +32,15 @@ setup:
       print mauvais > $w/tty; kubectl delete pod a 2>/dev/null; echo "mauvaise reponse rc=$?"
       print app-prd > $w/tty; kubectl -n web rollout restart deploy/a 2>/dev/null | sed 's/^/alias: /'
       print aks-exemple-prd-001 > $w/tty; kubectl scale deploy/a --replicas=0 2>/dev/null | sed 's/^/nom-complet: /'
+      print non > $w/tty
+      for c in '-v 6 delete ns a' '--as admin delete ns a' '--request-timeout 5s delete ns a' 'apply -f x --dry-run=none' 'run p --image=x' 'exec p -- sh' 'debug p' 'expose deploy/a' 'cp f p:/f'; do
+        kubectl ${=c} 2>/dev/null; echo "bypass[$c] rc=$?"
+      done
       export FAKE_CTX=aks-exemple-dev-001
-      print non > $w/tty; kubectl --context=aks-exemple-prd-001 delete pod a 2>/dev/null; echo "context explicite rc=$?"
+      print aks-exemple-prd-001 > $w/kc
+      kubectl --kubeconfig $w/kc delete pod a 2>/dev/null; echo "kubeconfig rc=$?"
+      kubectl --kubeconfig=$w/kc delete pod a 2>/dev/null; echo "kubeconfig= rc=$?"
+      kubectl --context=aks-exemple-prd-001 delete pod a 2>/dev/null; echo "context explicite rc=$?"
       _KUBE_GUARD_TTY=$w/absent; kubectl --context aks-exemple-prd-001 apply -f x 2>&1 | grep -c 'aucun terminal' | sed 's/^/sans-terminal=/'
       ZANVIL_KUBE_PROTECTED= kubectl --context aks-exemple-prd-001 apply -f x 2>/dev/null | sed 's/^/desactive: /'
       rm -rf $w
@@ -50,4 +59,15 @@ expect:
       - "context explicite rc=1"
       - "sans-terminal=1"
       - "desactive: PARTI --context aks-exemple-prd-001 apply -f x"
-    absent: ["PARTI delete pod a"]
+      - "bypass[-v 6 delete ns a] rc=1"
+      - "bypass[--as admin delete ns a] rc=1"
+      - "bypass[--request-timeout 5s delete ns a] rc=1"
+      - "bypass[apply -f x --dry-run=none] rc=1"
+      - "bypass[run p --image=x] rc=1"
+      - "bypass[exec p -- sh] rc=1"
+      - "bypass[debug p] rc=1"
+      - "bypass[expose deploy/a] rc=1"
+      - "bypass[cp f p:/f] rc=1"
+      - "kubeconfig rc=1"
+      - "kubeconfig= rc=1"
+    absent: ["PARTI delete pod a", "PARTI -v 6", "PARTI --as", "PARTI --request-timeout", "PARTI apply -f x --dry-run=none", "PARTI run", "PARTI exec", "PARTI debug", "PARTI expose", "PARTI cp", "PARTI --kubeconfig"]
