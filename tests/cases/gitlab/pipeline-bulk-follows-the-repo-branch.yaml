@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# `glab ci list` without -r returns the latest pipeline of the whole project: status showed
+# a main pipeline next to feat/x and watch could follow someone else's pipeline. The stage
+# detail called `glab ci view <id>`, which reads the id as a ref and opens an interactive view.
+name: pipeline-bulk-follows-the-repo-branch
+weight: 5
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/gitlab/pipeline_bulk.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    ZANVIL_MODULE_GITLAB: "true"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d)
+      glab() {
+        echo "$*" >> $T/glab.log
+        case "$1 $2" in
+          "ci list") echo '[{"id":7,"status":"success","duration":42}]' ;;
+          "api "*) echo '[{"id":2,"stage":"test","status":"success"},{"id":1,"stage":"build","status":"success"}]' ;;
+        esac
+      }
+      git init -q -b feat/x $T/api; git -C $T/api remote add origin https://gitlab.example.invalid/g/api.git
+      zanvil-pipeline-bulk status $T/api >/dev/null 2>&1
+      echo "stages in order: $(zanvil-pipeline-bulk watch $T/api 2>&1 | grep -c 'build.*test')"
+      echo "branch filter: $(grep -c 'ci list -r feat/x -P 1' $T/glab.log)"
+      echo "ci view calls: $(grep -c 'ci view' $T/glab.log)"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["branch filter: 2", "ci view calls: 0", "stages in order: 1"]

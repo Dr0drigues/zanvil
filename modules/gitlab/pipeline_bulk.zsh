@@ -130,7 +130,7 @@ zanvil-pipeline-bulk() {
     case "$action" in
         status)  _pipeline_bulk_status "${repos[@]}" ;;
         trigger) _pipeline_bulk_trigger "$branch" "$watch_after" "${repos[@]}" ;;
-        watch)   _pipeline_bulk_watch "${repos[@]}" ;;
+        watch)   _pipeline_bulk_watch "$branch" "${repos[@]}" ;;
     esac
 }
 
@@ -178,6 +178,16 @@ _pipeline_bulk_glab() {
     ( builtin cd "$repo" && glab "$@" )
 }
 
+# Latest pipeline of a branch, as "id|status|duration" (or "none").
+# Without -r, glab lists the whole project: another branch's pipeline would show up.
+_pipeline_bulk_latest() {
+    local repo="$1" branch="$2"
+    [[ -z "$branch" ]] && branch=$(git -C "$repo" branch --show-current 2>/dev/null)
+    local ref_args=()
+    [[ -n "$branch" ]] && ref_args=(-r "$branch")
+    _pipeline_bulk_glab "$repo" ci list "${ref_args[@]}" -P 1 -F json 2>/dev/null | _pipeline_bulk_parse_first 2>/dev/null
+}
+
 # ==============================================================================
 # Action: status - Dernier pipeline de chaque repo
 # ==============================================================================
@@ -202,7 +212,7 @@ _pipeline_bulk_status() {
 
         # Recuperer le dernier pipeline via glab
         local pipeline_info=
-        pipeline_info=$(_pipeline_bulk_glab "$repo" ci list -F json 2>/dev/null | _pipeline_bulk_parse_first 2>/dev/null)
+        pipeline_info=$(_pipeline_bulk_latest "$repo" "$current_branch")
 
         if [[ -z "$pipeline_info" || "$pipeline_info" == "none" ]]; then
             printf "${_ui_dim}%-12s %-10s %s${_ui_nc}\n" "--" "aucun" ""
@@ -341,7 +351,7 @@ _pipeline_bulk_trigger() {
         echo ""
         _ui_msg_info "Demarrage du suivi en live..."
         sleep 3
-        _pipeline_bulk_watch "${triggered_repos[@]}"
+        _pipeline_bulk_watch "$branch" "${triggered_repos[@]}"
     fi
     (( fail == 0 ))
 }
@@ -350,6 +360,9 @@ _pipeline_bulk_trigger() {
 # Action: watch - Suivi en live des pipelines
 # ==============================================================================
 _pipeline_bulk_watch() {
+    # $1: branch to follow (empty: current branch of each repo)
+    local branch="$1"
+    shift
     local repos=("$@")
     local poll_interval=10
     local max_polls=60  # 10 minutes max
@@ -380,7 +393,7 @@ _pipeline_bulk_watch() {
 
             # Recuperer le dernier pipeline
             local pipeline_info=
-            pipeline_info=$(_pipeline_bulk_glab "$repo" ci list -F json 2>/dev/null | _pipeline_bulk_parse_first 2>/dev/null)
+            pipeline_info=$(_pipeline_bulk_latest "$repo" "$branch")
 
             local p_id= p_status= p_duration=
             p_id=$(echo "$pipeline_info" | cut -d'|' -f1)
@@ -512,35 +525,40 @@ _pipeline_bulk_get_stages() {
     local repo="$1"
     local pipeline_id="$2"
 
-    local jobs_output
-    jobs_output=$(_pipeline_bulk_glab "$repo" ci view "$pipeline_id" 2>/dev/null)
+    # `glab ci view <id>` reads the id as a ref and opens an interactive view: use the API.
+    # No python3: no stage detail.
+    command -v python3 &>/dev/null || return
+    local states=
+    states=$(_pipeline_bulk_glab "$repo" api "projects/:id/pipelines/${pipeline_id}/jobs?per_page=100" 2>/dev/null \
+        | python3 -c '
+import json, sys
+try:
+    jobs = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+stages = {}
+for j in sorted(jobs, key=lambda j: j.get("id", 0)):
+    stages.setdefault(j.get("stage", "?"), []).append(j.get("status", ""))
+for stage, sts in stages.items():
+    if "failed" in sts: st = "failed"
+    elif "running" in sts: st = "running"
+    elif all(x in ("success", "skipped", "manual") for x in sts): st = "success"
+    else: st = "pending"
+    print(stage + "|" + st)
+' 2>/dev/null)
+    [[ -z "$states" ]] && return
 
-    if [[ -z "$jobs_output" ]]; then
-        return
-    fi
-
-    # Parser la sortie texte de glab ci view pour extraire les jobs et statuts
-    local summary=""
-    while IFS= read -r line; do
-        if echo "$line" | grep -qE '(passed|failed|running|pending|created|skipped)'; then
-            local status_icon=
-            if echo "$line" | grep -q 'failed'; then
-                status_icon="${_ui_red}${_ui_cross}${_ui_nc}"
-            elif echo "$line" | grep -q 'passed\|success'; then
-                status_icon="${_ui_green}${_ui_check}${_ui_nc}"
-            elif echo "$line" | grep -q 'running'; then
-                status_icon="${_ui_yellow}${_ui_bullet}${_ui_nc}"
-            else
-                status_icon="${_ui_dim}${_ui_circle}${_ui_nc}"
-            fi
-            local job=
-            job=$(echo "$line" | sed -E 's/[[:space:]]*(.*)[[:space:]]*[-:].*/\1/' | xargs)
-            if [[ -n "$job" ]]; then
-                [[ -n "$summary" ]] && summary+=" ${_ui_arrow} "
-                summary+="${job}${status_icon}"
-            fi
-        fi
-    done <<< "$jobs_output"
+    local summary="" stage= st= status_icon=
+    while IFS='|' read -r stage st; do
+        case "$st" in
+            failed)  status_icon="${_ui_red}${_ui_cross}${_ui_nc}" ;;
+            success) status_icon="${_ui_green}${_ui_check}${_ui_nc}" ;;
+            running) status_icon="${_ui_yellow}${_ui_bullet}${_ui_nc}" ;;
+            *)       status_icon="${_ui_dim}${_ui_circle}${_ui_nc}" ;;
+        esac
+        [[ -n "$summary" ]] && summary+=" ${_ui_arrow} "
+        summary+="${stage}${status_icon}"
+    done <<< "$states"
 
     echo "$summary"
 }
