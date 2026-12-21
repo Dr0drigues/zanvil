@@ -392,7 +392,7 @@ pub fn run(args: MrFanoutArgs) {
             format!("→ {}", new_branch).dimmed()
         );
 
-        let mr_title = format!("[{}] {}", env_label(target), &title);
+        let mr_title = format!("[{}] {}", env_label(target), title);
         let outcome = process_target(
             target,
             &new_branch,
