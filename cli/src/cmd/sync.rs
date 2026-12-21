@@ -206,17 +206,34 @@ fn import(file: &str) {
     let _ = fs::copy(config::config_path(), &backup_path);
     println!("{} Backup: {}", "ℹ".cyan(), backup_path.display());
 
-    // Apply modules
+    config_content = apply(config_content, &sync);
+
+    if let Err(e) = config::write_config(&config_content) {
+        eprintln!("{} {}", "✗".red(), e);
+        return;
+    }
+
+    // Apply theme
+    if !sync.theme.is_empty() {
+        let _ = fs::write(config::zanvil_dir().join(".current_theme"), &sync.theme);
+        println!("  {} Theme: {}", "✓".green(), sync.theme);
+    }
+
+    println!();
+    println!("{} Config importee. Rechargez avec: {}", "✓".green(), "ss".bold());
+}
+
+/// Writes every imported setting into the config.zsh content.
+fn apply(mut config_content: String, sync: &SyncConfig) -> String {
+    // A module without a line yet (active by default) gets one appended, as the zsh
+    // fallback does: skipping it would leave the module out while "Config importee" prints.
     for (name, enabled) in &sync.modules {
-        match config::set_module(&config_content, name, *enabled) {
-            Ok(new) => {
-                config_content = new;
-                println!("  {} ZANVIL_MODULE_{}={}", "✓".green(), name, enabled);
-            }
-            Err(_) => {
-                println!("  {} ZANVIL_MODULE_{} (absent)", "−".dimmed(), name);
-            }
-        }
+        config_content = config::set_value(
+            &config_content,
+            &format!("ZANVIL_MODULE_{}", name.to_uppercase()),
+            if *enabled { "true" } else { "false" },
+        );
+        println!("  {} ZANVIL_MODULE_{}={}", "✓".green(), name, enabled);
     }
 
     // Les cinq reglages que cet import ignorait, alors qu il annoncait « Config
@@ -252,20 +269,7 @@ fn import(file: &str) {
             &format!("\"{}\"", sync.auto_update.mode),
         );
     }
-
-    if let Err(e) = config::write_config(&config_content) {
-        eprintln!("{} {}", "✗".red(), e);
-        return;
-    }
-
-    // Apply theme
-    if !sync.theme.is_empty() {
-        let _ = fs::write(config::zanvil_dir().join(".current_theme"), &sync.theme);
-        println!("  {} Theme: {}", "✓".green(), sync.theme);
-    }
-
-    println!();
-    println!("{} Config importee. Rechargez avec: {}", "✓".green(), "ss".bold());
+    config_content
 }
 
 fn diff(file: &str) {
@@ -442,5 +446,12 @@ mod tests {
         let mut t = sync("", "KUBE", "");
         t.theme = "../../tmp/p".to_string();
         assert_eq!(invalid_fields(&t), ["theme"]);
+    }
+
+    #[test]
+    fn import_adds_a_module_missing_from_config() {
+        let out = apply("ZANVIL_MODULE_DOCKER=true\n".to_string(), &sync("", "KUBE", "auto"));
+        assert!(out.contains("ZANVIL_MODULE_DOCKER=true\n"));
+        assert!(out.contains("ZANVIL_MODULE_KUBE=true\n"));
     }
 }
