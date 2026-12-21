@@ -8,7 +8,6 @@ pub mod es;
 pub mod explore;
 pub mod modules;
 pub mod mr_fanout;
-pub mod secrets;
 pub mod sync;
 pub mod theme;
 pub mod tui_config;

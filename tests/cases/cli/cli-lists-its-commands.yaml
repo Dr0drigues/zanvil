@@ -26,7 +26,6 @@ expect:
       - "bench"
       - "sync"
       - "update"
-      - "secrets"
       - "project"
       - "mr-fanout"
       - "config"

@@ -50,18 +50,6 @@ enum Commands {
         #[arg(long)]
         check: bool,
     },
-    /// Scan for leaked secrets
-    Secrets {
-        /// Directory to scan
-        #[arg(default_value = ".")]
-        dir: String,
-        /// Include glob patterns
-        #[arg(long)]
-        include: Vec<String>,
-        /// Exclude glob patterns
-        #[arg(long)]
-        exclude: Vec<String>,
-    },
     /// Report duplicate declarations across the project's zsh files
     Conflicts,
     /// Date conversions the shell functions call. Cachee : primitive, pas commande.
@@ -112,7 +100,6 @@ fn main() {
         Commands::MrFanout(args) => cmd::mr_fanout::run(args),
         Commands::Config => cmd::tui_config::run(),
         Commands::Sync { action } => cmd::sync::run(action),
-        Commands::Secrets { dir, include, exclude } => cmd::secrets::run(&dir, &include, &exclude),
         Commands::Completions => {
             generate(Shell::Zsh, &mut Cli::command(), "zanvil", &mut std::io::stdout());
         }
