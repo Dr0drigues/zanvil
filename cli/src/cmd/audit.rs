@@ -37,7 +37,7 @@ fn format_perm_check(label: &str, path: &Path, expected: &[u32], issues: &mut u3
 }
 
 fn section(label: &str, content: &str) {
-    print!("{:<14} {}\n", label.bold(), content);
+    println!("{:<14} {}", label.bold(), content);
 }
 
 pub fn run() {

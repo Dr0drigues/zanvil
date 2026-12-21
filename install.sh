@@ -933,8 +933,15 @@ if command -v cargo &>/dev/null; then
     log_info "Build de zanvil..."
     if (cd "$TARGET_DIR/cli" && cargo build --release 2>/dev/null); then
         mkdir -p "$HOME/.local/bin"
-        cp "$TARGET_DIR/cli/target/release/zanvil" "$HOME/.local/bin/"
-        log_success "zanvil installe dans ~/.local/bin/"
+        # Copy then rename: overwriting in place can run a half-written binary, and macOS
+        # keeps the old inode's signature cached (same as _zanvil_update_rebuild_cli)
+        _zanvil_bin="$HOME/.local/bin/zanvil"
+        if cp "$TARGET_DIR/cli/target/release/zanvil" "$_zanvil_bin.tmp" && mv -f "$_zanvil_bin.tmp" "$_zanvil_bin"; then
+            log_success "zanvil installe dans ~/.local/bin/"
+        else
+            rm -f "$_zanvil_bin.tmp"
+            log_warn "Could not copy zanvil (optional, zsh commands work without it)"
+        fi
 
         # Le binaire s'appelait zsh-env-cli avant la v4.0.0. Le laisser en place n'est
         # pas anodin : il repond a --version, il est dans le PATH, et sa presence donne
