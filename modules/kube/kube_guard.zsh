@@ -18,34 +18,48 @@ _KUBE_GUARD_TTY="${_KUBE_GUARD_TTY:-/dev/tty}"
 # Usage : _kube_guard_needed <args kubectl...> ; code 0 si la commande modifie le cluster
 _kube_guard_needed() {
     local -a words=("$@")
-    # Premier mot qui n'est pas une option (les options globales peuvent preceder)
+    # The verb is the first word that is a kubectl verb: a global flag taking a value
+    # (-v 6, --as admin, --request-timeout 5s) must not turn its value into the verb.
     local verb="" sub="" a i
     for (( i = 1; i <= $#words; i++ )); do
         a=${words[i]}
         case "$a" in
             --context|--namespace|-n|--kubeconfig|--cluster|--user|-s|--server) (( i++ )) ;;
             -*) ;;
-            *) if [[ -z "$verb" ]]; then verb=$a; else sub=$a; break; fi ;;
+            *)
+                if [[ -n "$verb" ]]; then
+                    sub=$a; break
+                fi
+                [[ "$a" == (apply|create|delete|edit|patch|replace|scale|drain|cordon|uncordon|taint|set|annotate|label|autoscale|rollout|run|exec|debug|expose|cp|attach|certificate|get|describe|logs|explain|top|version|config|cluster-info|auth|wait|diff|events|port-forward|proxy|api-resources|api-versions|completion|plugin|kustomize|options|alpha) ]] && verb=$a
+                ;;
         esac
     done
-    [[ " $* " == *" --dry-run"* ]] && return 1
+    # Only a real dry-run is safe: --dry-run=none sends the change.
+    (( ${words[(I)--dry-run|--dry-run=client|--dry-run=server]} )) && return 1
     case "$verb" in
         apply|create|delete|edit|patch|replace|scale|drain|cordon|uncordon|taint|set|annotate|label|autoscale) return 0 ;;
+        run|exec|debug|expose|cp|attach) return 0 ;;
         rollout) [[ "$sub" == (restart|undo|pause|resume) ]] ;;
+        certificate) [[ "$sub" == (approve|deny) ]] ;;
         *) return 1 ;;
     esac
 }
 
 # Contexte vise : --context explicite, sinon le contexte courant (un seul fork, et seulement
-# pour une commande qui modifie).
+# pour une commande qui modifie). --kubeconfig is passed on, so the current context is read
+# from the file the command will use.
 _kube_guard_context() {
-    local a prev=""
+    local a prev="" ctx=""
+    local -a kc=()
     for a in "$@"; do
-        [[ "$prev" == --context ]] && { print -r -- "$a"; return; }
-        [[ "$a" == --context=* ]] && { print -r -- "${a#--context=}"; return; }
+        [[ "$prev" == --context ]] && ctx=$a
+        [[ "$a" == --context=* ]] && ctx=${a#--context=}
+        [[ "$prev" == --kubeconfig ]] && kc=(--kubeconfig "$a")
+        [[ "$a" == --kubeconfig=* ]] && kc=(--kubeconfig "${a#--kubeconfig=}")
         prev=$a
     done
-    command kubectl config current-context 2>/dev/null
+    [[ -n "$ctx" ]] && { print -r -- "$ctx"; return; }
+    command kubectl config current-context "${kc[@]}" 2>/dev/null
 }
 
 kubectl() {

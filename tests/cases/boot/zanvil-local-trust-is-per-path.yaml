@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# Trust used to be keyed only by the sha256 of the content: an identical .zanvil.local copied
+# into another directory ran without a question. The trust file now lists the paths it was
+# given for; a trust file of the old format (one path) keeps working for that path.
+# Also: refusing a child made every later cd in its subtree unload and re-run the parents.
+name: zanvil-local-trust-is-per-path
+weight: 9
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/zanvil_local.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+  call:
+    - "eval"
+    - |
+      w=$(mktemp -d); _ZANVIL_LOCAL_TRUST_DIR=$w/trust
+      autoload -Uz add-zsh-hook; add-zsh-hook chpwd _zanvil_local_chpwd
+      mkdir -p $w/a $w/b $w/c/kid/sub1 $w/c/kid/sub2 $w/out
+      print 'export ZL_MARK=loaded' > $w/a/.zanvil.local; cp $w/a/.zanvil.local $w/b/.zanvil.local
+      zanvil-trust $w/a/.zanvil.local >/dev/null
+      cd $w/a; echo "trusted dir=${ZL_MARK-absent}"
+      cd $w/out; cd $w/b </dev/null >/dev/null; echo "copy dir=${ZL_MARK-absent}"
+      cd $w/out; cd $w/b </dev/null | grep -c 'detecte' | sed 's/^/copy asked again=/'
+      cd $w/b </dev/null >/dev/null 2>&1; zanvil-trust $w/b/.zanvil.local >/dev/null; echo "after trust copy=${ZL_MARK-absent} paths=$(wc -l < $_ZANVIL_LOCAL_TRUST_DIR/*(.[1]) | tr -d ' ')"
+      cd $w/out
+      # Old format: the trust file holds the single path it was written for.
+      print 'export ZL_OLD=1' > $w/c/.zanvil.local; h=$(shasum -a 256 < $w/c/.zanvil.local | cut -d' ' -f1)
+      print -r -- $w/c/.zanvil.local > $_ZANVIL_LOCAL_TRUST_DIR/$h
+      print 'export ZL_KID=1' > $w/c/kid/.zanvil.local
+      cd $w/c/kid </dev/null >/dev/null; echo "old format=${ZL_OLD-absent} kid=${ZL_KID-absent}"
+      { cd sub1; cd ../sub2; cd ..; } </dev/null | grep -c 'Charge' | sed 's/^/parent re-run=/'
+      cd $w/out; rm -rf $w
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains:
+      - "trusted dir=loaded"
+      - "copy dir=absent"
+      - "copy asked again=0"
+      - "after trust copy=loaded paths=2"
+      - "old format=1 kid=absent"
+      - "parent re-run=0"

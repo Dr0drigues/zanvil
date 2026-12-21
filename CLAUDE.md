@@ -148,7 +148,7 @@ Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tu
 ### .zanvil.local (direnv-like, hierarchique)
 
 Fonctions dans `core/zanvil_local.zsh` (definitions seules) ; `hooks.zsh` enregistre le hook chpwd et charge la pile du dossier de depart.
-Pile = tous les `.zanvil.local` entre `$HOME` (exclu) et `$PWD`, appliques racine -> feuille (l'enfant l'emporte). Trust par sha256 du contenu, lu une fois, affiche en entier puis `eval` ; refuser un parent coupe les enfants, refus memorise pour la session (`_ZANVIL_LOCAL_DENIED`). Pile differente au cd -> dechargement complet (variables exportees restaurees ou retirees, fonctions definies supprimees) puis rechargement. Doc de reference : `web/site/src/content/docs/zanvil-local.md` ; exemple `examples/zanvil.local.overthewire.example`.
+Pile = tous les `.zanvil.local` entre `$HOME` (exclu) et `$PWD`, appliques racine -> feuille (l'enfant l'emporte). Trust par sha256 du contenu ET chemin absolu (`.trusted/<sha256>` liste un chemin `${file:A}` par ligne : une copie identique ailleurs redemande ; `project open` autorise la copie du worktree si l'original l'etait), lu une fois, affiche en entier puis `eval` ; refuser un parent coupe les enfants, refus memorise pour la session (`_ZANVIL_LOCAL_DENIED`, par fichier) ; chpwd compare a la derniere pile tentee (`_ZANVIL_LOCAL_WANTED`), donc un enfant refuse ne relance pas les parents a chaque cd. Pile differente au cd -> dechargement complet (variables exportees restaurees ou retirees, fonctions definies supprimees) puis rechargement. Doc de reference : `web/site/src/content/docs/zanvil-local.md` ; exemple `examples/zanvil.local.overthewire.example`.
 
 ## Systeme UI (`core/ui.zsh`)
 

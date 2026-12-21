@@ -16,9 +16,9 @@ _hooks_check_repo() {
     return 0
 }
 
-# Chemin du dossier hooks
+# Hooks directory git actually reads: shared by worktrees, follows core.hooksPath
 _hooks_dir() {
-    git rev-parse --git-dir 2>/dev/null | xargs -I {} echo "{}"/hooks
+    git rev-parse --path-format=absolute --git-path hooks 2>/dev/null
 }
 
 # Liste les hooks installes
@@ -31,7 +31,7 @@ hooks_list() {
     echo "──────────────────────────────────────────"
 
     local found=false
-    for hook in "$hooks_dir"/*; do
+    for hook in "$hooks_dir"/*(N); do
         [[ ! -f "$hook" ]] && continue
         [[ "$hook" == *.sample ]] && continue
 
@@ -267,7 +267,7 @@ hooks_remove() {
     if [[ -z "$hook_name" ]]; then
         # Selection interactive
         local hooks=""
-        for hook in "$hooks_dir"/*; do
+        for hook in "$hooks_dir"/*(N); do
             [[ ! -f "$hook" ]] && continue
             [[ "$hook" == *.sample ]] && continue
             hooks="$hooks$(basename "$hook")\n"

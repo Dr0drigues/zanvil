@@ -397,15 +397,21 @@ echo "== appartenance litterale, pas de glob =="
 zc '_work_cfg_normalize_envs "p*" >/dev/null 2>&1 || print refuse' \
     | assert_equals "motif p* rejete : comparaison litterale, pas de glob" "refuse"
 
-# Une regle de protection nommee config/* (un joker GitLab valide) ne doit pas
-# etre appariee par glob a la branche config/y : elle reste orpheline tant
-# qu aucune branche ne porte litteralement ce nom.
+# A protection rule named config/* (a valid GitLab wildcard) protects config/y: deleting it
+# as orphan would unprotect live branches. It is orphan only when no branch matches it.
 zc 'br=$(print -l dev config/y)
     rules=$(printf "config/*\t40\t40\tfalse")
     rm=$(printf "dev\tok")
     pat=$(printf "rule_delete_orphan\tconfig/*")
     _work_cfg_build_plan demo-x dev 0 dev "$br" "$rules" "$rm" | grep -Fc "$pat"' \
-    | assert_equals "regle config/* : orpheline malgre config/y (comparaison litterale)" "1"
+    | assert_equals "rule config/* kept while config/y exists (GitLab wildcard)" "0"
+
+zc 'br=$(print -l dev feature/y)
+    rules=$(printf "config/*\t40\t40\tfalse")
+    rm=$(printf "dev\tok")
+    pat=$(printf "rule_delete_orphan\tconfig/*")
+    _work_cfg_build_plan demo-x dev 0 dev "$br" "$rules" "$rm" | grep -Fc "$pat"' \
+    | assert_equals "rule config/* orphan when no branch matches" "1"
 
 echo
 echo "== parsing d options =="
@@ -602,6 +608,21 @@ zc '_work_cfg_curl() {
     print -r -- "$_work_cfg_readmes"' \
     | assert_equals "collect classe ok, absent et divergent" \
 "$(printf 'rc=0\ndev\tok\nqlf\tabsent\npprd\tdivergent')"
+
+# More than 100 branches: the list is read page by page. Cut at 100, step 5 of the plan
+# saw the protection rules of the missing branches as orphans and deleted them.
+zc '_work_cfg_curl() {
+        case "$2" in
+            *repository/branches\?*page=1) print 200; jq -cn "[range(100) | {name: \"b\(.)\"}]" ;;
+            *repository/branches\?*page=2) print 200; print "[{\"name\":\"dev\"}]" ;;
+            *protected_branches\?*)        print 200; print "[]" ;;
+            *repository/files/*)           print 200; print "# demo-x dev" ;;
+            *)                              print 200; print "{\"id\":42,\"default_branch\":\"dev\"}" ;;
+        esac
+    }
+    _work_cfg_collect blg demoapp demo-x dev
+    print "rc=$? branches=$(print -r -- "$_work_cfg_branches" | wc -l | tr -d " ") last=${_work_cfg_branches##*$'"'"'\n'"'"'}"' \
+    | assert_equals "collect reads every page of branches" "rc=0 branches=101 last=dev"
 
 echo
 echo "== _work_cfg_run : les deux codes de sortie qui manquaient =="

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# `_hooks_dir` used `git rev-parse --git-dir`/hooks: in a worktree that is
+# .git/worktrees/<name>/hooks, which git never reads, and core.hooksPath was ignored, while
+# `hooks_list` still said the hook was active. It now asks git (`--git-path hooks`).
+name: git-hooks-target-the-directory-git-reads
+weight: 7
+setup:
+  shell: zsh
+  source: ["modules/git/git_hooks.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_AUTHOR_NAME: "t"
+    GIT_AUTHOR_EMAIL: "t@example.invalid"
+    GIT_COMMITTER_NAME: "t"
+    GIT_COMMITTER_EMAIL: "t@example.invalid"
+  call:
+    - "eval"
+    - |
+      T=${$(mktemp -d):A}; git init -q $T/r; git -C $T/r commit -q --allow-empty -m init
+      git -C $T/r worktree add -q $T/wt -b side 2>/dev/null
+      cd $T/wt; hooks_install_precommit >/dev/null 2>&1
+      [[ -x $T/r/.git/hooks/pre-commit ]] && echo "worktree hook in shared dir"
+      git -C $T/r config core.hooksPath $T/myhooks; cd $T/r
+      hooks_list | grep 'Dossier' | sed "s|$T|T|"
+      cd /; rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["worktree hook in shared dir", "Dossier: T/myhooks"]
