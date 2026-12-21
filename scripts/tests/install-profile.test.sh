@@ -105,6 +105,19 @@ grep -c -E '^(ZANVIL_MODULE_GITLAB|ZANVIL_MODULE_KUBE|ZANVIL_UPDATE_MODE|ZANVIL_
 grep -E '^(ZANVIL_MODULE_KUBE|ZANVIL_UPDATE_MODE)=' "$CONFIG_FILE" | tr '\n' ' ' \
     | assert_equals "les reponses de l'installation l'emportent" 'ZANVIL_MODULE_KUBE=false ZANVIL_UPDATE_MODE="prompt" '
 grep -c 'zsh-syntax-highlighting' "$CONFIG_FILE" | assert_equals "tableau ZANVIL_PLUGINS non duplique" "1"
+grep -c 'zsh-autosuggestions' "$CONFIG_FILE" | assert_equals "custom plugin list kept, defaults not added back" "0"
+cat > "$CONFIG_FILE" <<'EOF'
+ZANVIL_PLUGINS_ORG=my-org
+ZANVIL_PLUGINS=(
+    my-plugin
+)
+EOF
+_install_write_config
+grep -c -E '^ZANVIL_PLUGINS_ORG=my-org$|^    my-plugin$' "$CONFIG_FILE" | assert_equals "custom plugin and org survive a re-run" "2"
+grep -c 'my-plugin' "$CONFIG_FILE.bak" | assert_equals "previous config.zsh backed up" "1"
+CONFIG_FILE="$TEST_TMPDIR/fresh-config.zsh"
+_install_write_config
+grep -c -E '^ZANVIL_PLUGINS_ORG=zsh-users$|^    zsh-autosuggestions$' "$CONFIG_FILE" | assert_equals "defaults written when no plugin block exists" "2"
 
 echo "_install_existing_value"
 load_fn _install_existing_value

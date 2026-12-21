@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# The mise() wrapper (Work hooks after `mise install java@...`) never ran: core/hooks.zsh
+# evaluates `mise activate zsh` after the modules, and that redefined mise(). The
+# wrapper is now put back on top of mise's own function, which it still calls. The
+# chpwd hook is registered once per reload and checks for a mise file before loading
+# the work module.
+name: mise-wrapper-survives-activation
+weight: 7
+setup:
+  shell: zsh
+  call:
+    - "eval"
+    - |
+      source "$GAVELDROP_PROJECT/core/ui.zsh"
+      # the module returns early unless `command -v mise` succeeds; a function is enough
+      mise() { return 1; }
+      source "$GAVELDROP_PROJECT/modules/tools/mise_hooks.zsh"
+      source "$GAVELDROP_PROJECT/modules/tools/mise_hooks.zsh"
+      echo "chpwd=$(print -l $chpwd_functions | grep -c _mise_chpwd_hook)"
+      mise() { echo "activated:$*"; }
+      _mise_zanvil_rewrap
+      mise --version
+      whence -f mise | grep -q in_work_context && echo wrapped
+      work_is_context() { echo work-loaded; return 1; }
+      T=$(mktemp -d); cd $T; _MISE_CHPWD_FORCE=1
+      _mise_chpwd_hook; echo "no-mise-file-done"
+      : > mise.toml; _mise_chpwd_hook
+      cd /; rm -rf $T
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+expect:
+  exit_code: 0
+  stdout:
+    equals: "chpwd=1\nactivated:--version\nwrapped\nno-mise-file-done\nwork-loaded\n"

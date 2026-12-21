@@ -278,6 +278,13 @@ zanvil-status() {
         _ui_section "Git" "${_ui_cyan}$branch${_ui_nc} ${_ui_dim}($commit)${_ui_nc}"
     fi
 
+    # Marker "<message> <HEAD sha>" from auto_update.zsh: notified once only, shown here.
+    if [[ -r "$ZANVIL_DIR/.update_blocked" ]]; then
+        local blocked=$(<"$ZANVIL_DIR/.update_blocked")
+        blocked=${${blocked% *}#zanvil : }
+        _ui_section "Update" "${_ui_yellow}auto-update paused: ${blocked}${_ui_nc}"
+    fi
+
     # Modules actifs
     local modules=""
     [[ "$ZANVIL_MODULE_GITLAB" = "true" ]] && modules+="GitLab "
@@ -347,7 +354,7 @@ zanvil-help() {
     echo ""
     _ui_separator 50
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Config" "~/.zanvil/config.zsh"
-    printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Completions" "~/.zanvil/completions.zsh"
+    printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Completions" "~/.zanvil/completions.local.zsh"
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Themes" "~/.zanvil/config/themes/"
     printf "${_ui_dim}%-14s${_ui_nc} %s\n" "Recharger" "ss (ou source ~/.zshrc)"
 }

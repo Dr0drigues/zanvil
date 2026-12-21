@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# Every bulk action ended with printf or _ui_summary and returned 0, even when repos
+# failed: a script chaining `gbulk fetch && ...` kept going. One failing repo out of
+# two now makes the action exit non-zero.
+name: git-bulk-fails-when-a-repo-fails
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/git/git_bulk.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    GIT_CONFIG_GLOBAL: "/dev/null"
+    GIT_AUTHOR_NAME: "t"
+    GIT_AUTHOR_EMAIL: "t@example.invalid"
+    GIT_COMMITTER_NAME: "t"
+    GIT_COMMITTER_EMAIL: "t@example.invalid"
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); git init -q --bare $T/up.git
+      mkdir $T/w; git clone -q $T/up.git $T/w/good 2>/dev/null; git clone -q $T/up.git $T/w/bad 2>/dev/null
+      git -C $T/w/bad remote set-url origin $T/missing.git
+      zanvil-git-bulk fetch -d $T/w >/dev/null 2>&1
+      echo "one-bad rc=$?"
+      git -C $T/w/bad remote set-url origin $T/up.git
+      zanvil-git-bulk fetch -d $T/w >/dev/null 2>&1
+      echo "all-good rc=$?"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["one-bad rc=1", "all-good rc=0"]

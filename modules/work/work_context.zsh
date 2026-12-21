@@ -116,22 +116,21 @@ work_init() {
         return 1
     fi
 
-    local work_dir="$zanvil_dir/work"
+    # Same place as mise_hooks.zsh and .gitignore: secrets/work/
+    local work_dir="$zanvil_dir/secrets/work" f= tmp=
 
-    # Dechiffrer settings.xml.enc si existe et pas deja dechiffre
-    if [[ -f "$work_dir/settings.xml.enc" && ! -f "$work_dir/settings.xml" ]]; then
-        if sops -d "$work_dir/settings.xml.enc" > "$work_dir/settings.xml" 2>/dev/null; then
-            ((decrypted_count++))
+    # Decrypt to a private temp file, then rename: a failed sops run used to leave an
+    # empty file that blocked every retry (hence -s, which also retries those).
+    for f in settings.xml certificates_unix.sh; do
+        [[ -f "$work_dir/$f.enc" && ! -s "$work_dir/$f" ]] || continue
+        tmp=$(umask 077; mktemp "$work_dir/.$f.XXXXXX") || continue
+        if (umask 077; sops -d "$work_dir/$f.enc" >| "$tmp" 2>/dev/null) && [[ -s "$tmp" ]]; then
+            [[ "$f" == *.sh ]] && chmod 700 "$tmp"
+            mv -f "$tmp" "$work_dir/$f" && ((decrypted_count++))
+        else
+            rm -f "$tmp"
         fi
-    fi
-
-    # Dechiffrer certificates_unix.sh.enc si existe et pas deja dechiffre
-    if [[ -f "$work_dir/certificates_unix.sh.enc" && ! -f "$work_dir/certificates_unix.sh" ]]; then
-        if sops -d "$work_dir/certificates_unix.sh.enc" > "$work_dir/certificates_unix.sh" 2>/dev/null; then
-            chmod +x "$work_dir/certificates_unix.sh"
-            ((decrypted_count++))
-        fi
-    fi
+    done
 
     # Activer le module GitLab si en contexte
     export ZANVIL_MODULE_GITLAB=true
@@ -175,7 +174,7 @@ work_status() {
     _ui_separator 44
 
     # Statut des fichiers chiffres/dechiffres
-    local work_dir="$zanvil_dir/work"
+    local work_dir="$zanvil_dir/secrets/work"
     local files=("settings.xml" "certificates_unix.sh")
     for file in "${files[@]}"; do
         local enc_file="$work_dir/${file}.enc"

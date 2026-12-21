@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# rc.zsh tested `[[ -n .zcompdump(#qN.mh+24) ]]`, which needs EXTENDED_GLOB (off): the
+# string was never globbed, the test was always true, and compinit rebuilt its dump at
+# every start. The block, extracted from rc.zsh, now runs `compinit -u -C` on a fresh
+# dump and the full compinit only for an old or missing one.
+name: compinit-uses-the-dump-cache
+weight: 5
+setup:
+  shell: zsh
+  call:
+    - "eval"
+    - |
+      block=$(sed -n '/^_zanvil_zcompdump_hours=/,/^unset _zanvil_zcompdump_hours/p' "$GAVELDROP_PROJECT/rc.zsh")
+      compinit() { echo "$state: compinit $*"; }
+      for state in fresh old missing; do
+        ZDOTDIR=$(mktemp -d)
+        [[ $state != missing ]] && echo x > $ZDOTDIR/.zcompdump
+        [[ $state == old ]] && touch -t 202001010000 $ZDOTDIR/.zcompdump
+        eval "$block"
+      done
+      echo "leftover=${+_zanvil_zcompdump_old}"
+expect:
+  exit_code: 0
+  stdout:
+    equals: "fresh: compinit -u -C\nold: compinit -u\nmissing: compinit -u\nleftover=0\n"

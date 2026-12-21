@@ -22,7 +22,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 ~/.zanvil/
 ├── rc.zsh              # Point d'entree principal (source par .zshrc)
 ├── config.zsh          # Configuration modules (gitignored)
-├── completions.zsh     # Completions custom utilisateur
+├── completions.zsh     # Completions custom livrees (completions.local.zsh, gitignore, pour zanvil-completion-add/remove)
 ├── core/               # Systeme central
 │   ├── ui.zsh          # Systeme UI (_ui_* variables + fonctions) + palette loader
 │   ├── loader.zsh      # Module loader (decouverte auto modules/)
