@@ -34,7 +34,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 │   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, dotfiles)
 │   └── lifecycle/      # Migration, sync, auto-update (auto_update, migrate, sync) ; auto-update en arriere-plan (ff-only de main) + rechargement des shells ouverts au precmd
 ├── modules/            # Features modulaires (init.zsh + completions.zsh par module)
-│   ├── git/            # git_bulk, git_hooks, git_change_author, git_root
+│   ├── git/            # git_bulk, git_hooks (hooks_install --global : core.hooksPath global ~/.config/zanvil/git-hooks, gitleaks + chainage vers les hooks du depot), git_change_author, git_root
 │   ├── gitlab/         # gitlab_logic, pipeline_bulk (guard: ZANVIL_MODULE_GITLAB)
 │   ├── kube/           # kube_config, kube_switch, kube_ns, k (guard: ZANVIL_MODULE_KUBE)
 │   ├── docker/         # docker_utils (guard: ZANVIL_MODULE_DOCKER)
