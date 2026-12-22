@@ -89,7 +89,7 @@ Tout fichier retiré de `$HOME` est **déplacé** dans `~/.zanvil-backup/<AAAAMM
 | `zanvil theme` | Gestion des thèmes (list, apply, current) |
 | `zanvil doctor` | Diagnostic complet en Rust (rapide) |
 | `zanvil audit` | Audit de sécurité avancé |
-| `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship |
+| `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship ; lit directement le kubeconfig (`KUBECONFIG` ou `~/.kube/config`, sans lancer `kubectl`, qui reste le repli si un fichier est illisible) ; si plusieurs alias visent le même contexte, le premier du fichier l'emporte |
 | `zanvil modules` | Gestion des modules (list, enable, disable) |
 | `zanvil sync` | Export, import et comparaison de la config (export, import, diff) |
 | `zanvil conflicts` | Déclarations en double dans les fichiers zsh (appelé par `zanvil-doctor-conflicts`) |
