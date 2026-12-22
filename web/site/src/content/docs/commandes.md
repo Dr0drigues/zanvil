@@ -225,6 +225,8 @@ l'environnement — voir `env.d/` et le chiffrement sops.
 | `work_fetch_logs` | Récupère les logs d'une application vers un fichier |
 
 Les plages s'écrivent `Xs`, `Xm`, `Xh` ou `Xd`. `work_es_apps --refresh` ignore le cache.
+`work_es_count`, `work_es_tail` et `work_fetch_logs` acceptent `--level ERROR` ou une liste
+(`--level error,warn`) : seuls ces niveaux sont gardés, en majuscules quelle que soit la casse saisie.
 
 ## Explorateur (module work)
 

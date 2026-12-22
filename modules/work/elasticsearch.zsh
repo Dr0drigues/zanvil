@@ -394,10 +394,20 @@ work_es_apps() {
     print -r -- "$data"
 }
 
+# --level filter. Usage: _work_es_level_clause "error,WARN"
+# Prints `, { "terms": { "level": ["ERROR","WARN"] }}`, nothing without a level. Levels are
+# stored upper case (the tail prints them as such), so the input is upper-cased; anything
+# but letters and digits is dropped, which also keeps the JSON well formed.
+_work_es_level_clause() {
+    local -a levels=(${(s:,:)${${1:-}:u}//[^A-Z0-9,]/})
+    (( ${#levels} )) || return 0
+    print -r -- ", { \"terms\": { \"level\": [\"${(j:",":)levels}\"] }}"
+}
+
 # Requete de comptage (size 0 + track_total_hits + aggs min/max sur @timestamp).
-# Usage: _work_es_count_query APP GTE LTE [SEARCH]. Sortie: JSON ES brut.
+# Usage: _work_es_count_query APP GTE LTE [SEARCH] [LEVEL]. Sortie: JSON ES brut.
 _work_es_count_query() {
-    local app=$1 gte=$2 lte=$3 search="${4:-}"
+    local app=$1 gte=$2 lte=$3 search="${4:-}" level_clause="$(_work_es_level_clause "${5:-}")"
     local app_esc="${app//\\/\\\\}"
     app_esc="${app_esc//\"/\\\"}"
     local search_clause=""
@@ -411,7 +421,7 @@ _work_es_count_query() {
       \"track_total_hits\": true,
       \"query\": { \"bool\": { \"must\": [
         { \"term\": { \"application\": \"$app_esc\" }},
-        { \"range\": { \"@timestamp\": { \"gte\": \"$gte\", \"lte\": \"$lte\" }}}$search_clause
+        { \"range\": { \"@timestamp\": { \"gte\": \"$gte\", \"lte\": \"$lte\" }}}$search_clause$level_clause
       ]}},
       \"aggs\": {
         \"min_ts\": { \"min\": { \"field\": \"@timestamp\" }},
@@ -421,12 +431,12 @@ _work_es_count_query() {
 }
 
 # Pre-vol avant export: total + fenetre reelle des matches, sans scroll ni fichier.
-# Usage: work_es_count --app APP [--since X | --from D [--to D]] [--search TEXT]
+# Usage: work_es_count --app APP [--since X | --from D [--to D]] [--search TEXT] [--level L]
 work_es_count() {
     emulate -L zsh
     _work_es_require || return 1
 
-    local app="" since="" from="" to="" search=""
+    local app="" since="" from="" to="" search="" level=""
     while (( $# > 0 )); do
         case "$1" in
             --app)    app="${2:-}" ;;
@@ -434,12 +444,13 @@ work_es_count() {
             --from)   from="${2:-}" ;;
             --to)     to="${2:-}" ;;
             --search) search="${2:-}" ;;
+            --level)  level="${2:-}" ;;
             *) _ui_msg_fail "Option inconnue: $1"; return 1 ;;
         esac
         if (( $# >= 2 )); then shift 2; else shift; fi
     done
     if [[ -z "$app" ]]; then
-        _ui_msg_fail "usage: work_es_count --app APP [--since X | --from D [--to D]] [--search TEXT]"
+        _ui_msg_fail "usage: work_es_count --app APP [--since X | --from D [--to D]] [--search TEXT] [--level L]"
         return 1
     fi
     if [[ -n "$since" && ( -n "$from" || -n "$to" ) ]]; then
@@ -453,7 +464,7 @@ work_es_count() {
     _work_es_window "$since" "$from" "$to" || return 1
 
     local resp
-    resp=$(_work_es_count_query "$app" "$_work_es_gte" "$_work_es_lte" "$search") || {
+    resp=$(_work_es_count_query "$app" "$_work_es_gte" "$_work_es_lte" "$search" "$level") || {
         _ui_msg_fail "Requete ES en echec: ${_work_es_last_error:-cause inconnue} ($(_work_es_url))"
         return 1
     }
@@ -464,6 +475,7 @@ work_es_count() {
 
     _ui_section "App" "$app"
     [[ -n "$search" ]] && _ui_section "Recherche" "$search"
+    [[ -n "$level" ]] && _ui_section "Level" "${level:u}"
     _ui_section "Plage" "$_work_es_display"
     _ui_section "Total" "$total documents"
     if [[ -n "$min_iso" && -n "$max_iso" ]]; then
@@ -520,7 +532,7 @@ _work_es_status_section() {
     return 0
 }
 
-# Suivi quasi temps reel. Usage: work_es_tail --app APP [--search TEXT] [--interval N]
+# Suivi quasi temps reel. Usage: work_es_tail --app APP [--search TEXT] [--level L] [--interval N]
 # Poll toutes les N secondes (defaut 5, min 2) via search_after sur (@timestamp, _doc) asc.
 # Only lines older than now-ZANVIL_WORK_ES_TAIL_LAG seconds (default 30) are read, so a line
 # indexed late still lands after the cursor instead of behind it.
@@ -529,18 +541,19 @@ work_es_tail() {
     emulate -L zsh
     _work_es_require || return 1
 
-    local app="" search="" interval=5
+    local app="" search="" level="" interval=5
     while (( $# > 0 )); do
         case "$1" in
             --app)      app="${2:-}" ;;
             --search)   search="${2:-}" ;;
+            --level)    level="${2:-}" ;;
             --interval) interval="${2:-}" ;;
             *) _ui_msg_fail "Option inconnue: $1"; return 1 ;;
         esac
         if (( $# >= 2 )); then shift 2; else shift; fi
     done
     if [[ -z "$app" ]]; then
-        _ui_msg_fail "usage: work_es_tail --app APP [--search TEXT] [--interval N]"
+        _ui_msg_fail "usage: work_es_tail --app APP [--search TEXT] [--level L] [--interval N]"
         return 1
     fi
     if [[ ! "$interval" == <-> ]]; then
@@ -560,6 +573,7 @@ work_es_tail() {
         esc="${esc//\"/\\\"}"
         search_clause=", { \"match_phrase\": { \"message\": \"$esc\" }}"
     fi
+    search_clause+="$(_work_es_level_clause "$level")"
 
     local app_esc="${app//\\/\\\\}"
     app_esc="${app_esc//\"/\\\"}"
@@ -620,11 +634,11 @@ work_fetch_logs() {
     # Extraction de --yes + capture des options utiles au comptage.
     # Tout le reste part tel quel au script (qui fait sa propre validation).
     local -a pass_args
-    local skip_guard=false app="" since="" from="" to="" search="" margin=""
+    local skip_guard=false app="" since="" from="" to="" search="" margin="" level=""
     while (( $# > 0 )); do
         case "$1" in
             --yes) skip_guard=true; shift ;;
-            --app|--since|--from|--to|--search|--margin|--target-dir|--format)
+            --app|--since|--from|--to|--search|--margin|--level|--target-dir|--format)
                 case "$1" in
                     --app)    app="${2:-}" ;;
                     --since)  since="${2:-}" ;;
@@ -632,6 +646,7 @@ work_fetch_logs() {
                     --to)     to="${2:-}" ;;
                     --search) search="${2:-}" ;;
                     --margin) margin="${2:-}" ;;
+                    --level)  level="${2:-}" ;;
                 esac
                 pass_args+=("$1" "${2:-}")
                 if (( $# >= 2 )); then shift 2; else shift; fi
@@ -647,7 +662,7 @@ work_fetch_logs() {
         local total=""
         if _work_es_window "$since" "$from" "$to" >/dev/null 2>&1; then
             local resp
-            resp=$(_work_es_count_query "$app" "$_work_es_gte" "$_work_es_lte" "$search" 2>/dev/null) \
+            resp=$(_work_es_count_query "$app" "$_work_es_gte" "$_work_es_lte" "$search" "$level" 2>/dev/null) \
                 && total=$(print -r -- "$resp" | jq -r '.hits.total.value // .hits.total // empty' 2>/dev/null)
             # Avec --search, le script exporte la fenetre [min,max] +/- margin des matches,
             # pas les seuls matches : re-compter sans clause search sur la fenetre elargie.
@@ -659,7 +674,7 @@ work_fetch_logs() {
                 if [[ -n "$min_iso" && -n "$max_iso" ]]; then
                     gte2=$(_work_es_epoch_to_iso $(( $(_work_es_iso_to_epoch "$min_iso") - margin_sec )))
                     lte2=$(_work_es_epoch_to_iso $(( $(_work_es_iso_to_epoch "$max_iso") + margin_sec )))
-                    resp=$(_work_es_count_query "$app" "$gte2" "$lte2" "" 2>/dev/null) \
+                    resp=$(_work_es_count_query "$app" "$gte2" "$lte2" "" "$level" 2>/dev/null) \
                         && total=$(print -r -- "$resp" | jq -r '.hits.total.value // .hits.total // empty' 2>/dev/null)
                 fi
             fi
