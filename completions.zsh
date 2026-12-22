@@ -21,5 +21,4 @@ _ZANVIL_CUSTOM_COMPLETIONS=(
     # "fly:flyctl completion zsh"
     # "turbo:turbo completion zsh"
     # "rustup:rustup completions zsh"  # deja gere par zanvil-completions
-    "armadai:armadai completion zsh"
 )
