@@ -14,6 +14,11 @@ changelog:
         - chore
         - maintenance
         - docs
+    # Catch-all: PRs here rarely carry labels, and without it the notes came out empty
+    # (v4.25.0, v4.26.0). "*" only takes what the categories above did not.
+    - title: "🔧 Other changes"
+      labels:
+        - "*"
   exclude:
     labels:
       - skip-changelog
