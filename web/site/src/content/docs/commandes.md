@@ -25,7 +25,8 @@ description: Toutes les commandes zanvil (zanvil-*) et le CLI Rust
 | `zanvil-update` | Force la mise à jour |
 | `zanvil-migrate [--list\|--status]` | Applique les migrations de configuration en attente |
 | `zanvil-sync export\|import\|diff [fichier]` | Exporte ou importe la config portable (modules, thème, plugins, mise à jour) en JSON, sans secrets ; `diff` compare avec un export |
-| `zanvil-trust` | Autorise le `.zanvil.local` du dossier courant |
+| `zanvil-trust [--list]` | Autorise le `.zanvil.local` du dossier courant ; `--list` liste les fichiers autorisés et leur état |
+| `zanvil-untrust [chemin\|--prune]` | Retire l'autorisation d'un `.zanvil.local` ; `--prune` retire les fichiers modifiés ou disparus |
 | `zanvil-help` | Affiche l'aide (format tableau) |
 | `zanvil-modules list` | Liste les modules disponibles et leur statut |
 | `zanvil-modules enable <nom>` | Active un module |
@@ -88,7 +89,7 @@ Tout fichier retiré de `$HOME` est **déplacé** dans `~/.zanvil-backup/<AAAAMM
 | `zanvil theme` | Gestion des thèmes (list, apply, current) |
 | `zanvil doctor` | Diagnostic complet en Rust (rapide) |
 | `zanvil audit` | Audit de sécurité avancé |
-| `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship |
+| `zanvil context` | Contexte Kubernetes (alias/namespace) affiché dans le prompt Starship ; lit directement le kubeconfig (`KUBECONFIG` ou `~/.kube/config`, sans lancer `kubectl`, qui reste le repli si un fichier est illisible) ; si plusieurs alias visent le même contexte, le premier du fichier l'emporte |
 | `zanvil modules` | Gestion des modules (list, enable, disable) |
 | `zanvil sync` | Export, import et comparaison de la config (export, import, diff) |
 | `zanvil conflicts` | Déclarations en double dans les fichiers zsh (appelé par `zanvil-doctor-conflicts`) |

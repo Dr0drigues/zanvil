@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# The zsh functions delegate to the zanvil CLI on PATH: a stale copy ran silently. Each start
+# now compares its version with ZANVIL_VERSION, running `zanvil --version` only when the
+# binary changed (path, mtime).
+name: cli-version-check-warns-on-a-stale-binary
+weight: 9
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/cache.zsh"]
+  call:
+    - "eval"
+    - |
+      w=$(mktemp -d); export XDG_CACHE_HOME=$w/cache; mkdir -p $w/bin; path=($w/bin $path)
+      print -r '#!/bin/sh
+      echo x >> "${0%/*}/calls"; echo "zanvil 4.24.0"' > $w/bin/zanvil; chmod +x $w/bin/zanvil; rehash
+      ZANVIL_VERSION=v4.26.0
+      _zanvil_cli_version_check | grep -c 'zanvil CLI v4.24.0 != v4.26.0' | sed 's/^/warned=/'
+      _zanvil_cli_version_check >/dev/null
+      echo "calls=$(wc -l < $w/bin/calls | tr -d ' ')"
+      echo "matching=[$(ZANVIL_VERSION=v4.24.0 _zanvil_cli_version_check)]"
+      rm -rf $w
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains:
+      - "warned=1"
+      - "calls=1"
+      - "matching=[]"

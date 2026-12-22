@@ -158,8 +158,52 @@ _zanvil_local_chpwd() {
     return 0
 }
 
+# Prints "<path>\t<hash>\t<status>" per trusted path; status: ok, changed (content no longer
+# matches the hash: needs a new approval) or missing.
+_zanvil_local_trust_entries() {
+    local tf= line= st=
+    for tf in "$_ZANVIL_LOCAL_TRUST_DIR"/*(N.); do
+        for line in "${(@f)$(<"$tf")}"; do
+            [[ -n "$line" ]] || continue
+            if [[ ! -f "$line" ]]; then
+                st=missing
+            else
+                _zanvil_local_read "$line"
+                [[ "$(_zanvil_local_hash "$REPLY")" == "${tf:t}" ]] && st=ok || st=changed
+            fi
+            print -r -- "$line"$'\t'"${tf:t}"$'\t'"$st"
+        done
+    done
+}
+
+# Usage : _zanvil_local_trust_drop <hash> <line> ; the trust file goes when no path remains
+_zanvil_local_trust_drop() {
+    local tf="$_ZANVIL_LOCAL_TRUST_DIR/$1"
+    local -a keep=("${(@f)$(<"$tf")}")
+    keep=("${(@)keep:#${(b)2}}")
+    keep=("${(@)keep:#}")
+    if (( ${#keep} )); then print -rl -- "${keep[@]}" > "$tf"; else rm -f -- "$tf"; fi
+}
+
 # Commande manuelle : autorise un fichier (defaut : celui du dossier courant) et recharge.
+# --list : trusted paths with their short hash and status.
 zanvil-trust() {
+    if [[ "$1" == --list ]]; then
+        local -a entries=("${(@f)$(_zanvil_local_trust_entries | sort)}")
+        entries=("${(@)entries:#}")
+        if (( ! ${#entries} )); then
+            _ui_msg_info "No trusted .zanvil.local"
+            return 0
+        fi
+        local e= color=
+        local -a f
+        for e in "${entries[@]}"; do
+            f=("${(@ps:\t:)e}")
+            case "${f[3]}" in ok) color=$_ui_green ;; changed) color=$_ui_yellow ;; *) color=$_ui_red ;; esac
+            print -r -- "${f[1]}  ${_ui_dim}${f[2][1,12]}${_ui_nc}  ${color}${f[3]}${_ui_nc}"
+        done
+        return 0
+    fi
     local file="${1:-$PWD/.zanvil.local}"
     if [[ ! -f "$file" ]]; then
         _ui_msg_fail "Aucun .zanvil.local : $file"
@@ -171,5 +215,40 @@ zanvil-trust() {
     _ui_msg_ok "Fichier autorise: $file"
     # Pile identique (fichier deja charge puis modifie) : sans ce dechargement, rien ne bougerait.
     _zanvil_local_unload quiet
+    _zanvil_local_chpwd
+}
+
+# Withdraws the trust of a file (default: the one of the current directory) for every content
+# it was given for; a loaded file is unloaded with the stack, refused for the session, and the
+# rest of the stack reloaded. --prune: drop the entries of missing or changed files.
+zanvil-untrust() {
+    local e= n=0
+    local -a f
+    if [[ "$1" == --prune ]]; then
+        for e in "${(@f)$(_zanvil_local_trust_entries)}"; do
+            f=("${(@ps:\t:)e}")
+            [[ -n "$e" && "${f[3]}" != ok ]] || continue
+            _zanvil_local_trust_drop "${f[2]}" "${f[1]}"
+            (( ++n ))
+        done
+        _ui_msg_ok "Pruned: $n entry(ies)"
+        return 0
+    fi
+    local file="${${1:-$PWD/.zanvil.local}:A}"
+    for e in "${(@f)$(_zanvil_local_trust_entries)}"; do
+        f=("${(@ps:\t:)e}")
+        [[ -n "$e" && "${f[1]:A}" == "$file" ]] || continue
+        _zanvil_local_trust_drop "${f[2]}" "${f[1]}"
+        (( ++n ))
+    done
+    if (( ! n )); then
+        _ui_msg_fail "Not trusted: $file"
+        return 1
+    fi
+    _ui_msg_ok "Trust withdrawn: $file"
+    (( ${${_ZANVIL_LOCAL_FILES[@]:A}[(Ie)$file]} )) || return 0
+    _zanvil_local_read "$file"
+    _ZANVIL_LOCAL_DENIED+=("$(_zanvil_local_hash "$REPLY") $file")
+    _zanvil_local_unload
     _zanvil_local_chpwd
 }

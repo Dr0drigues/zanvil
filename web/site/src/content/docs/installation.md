@@ -108,6 +108,12 @@ Les thèmes générés vivent désormais dans `~/.config/zanvil/theme/` : un bin
 zanvil --version
 ```
 
+Au démarrage d'un shell interactif, zanvil compare la version du `zanvil` trouvé dans le PATH à
+`$ZANVIL_VERSION` et affiche une ligne d'avertissement si elles diffèrent (binaire obsolète, ou
+copie de `~/.cargo/bin` qui masque celle de `~/.local/bin`), avec la commande de reconstruction.
+`zanvil --version` n'est relancé que si le binaire change (chemin ou date) ; le résultat est
+gardé dans `~/.cache/zanvil/`.
+
 ## Configuration de env.d/
 
 Le dossier `env.d/` permet de charger des variables d'environnement dynamiques :

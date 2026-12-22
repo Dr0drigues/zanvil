@@ -26,3 +26,16 @@ _zanvil_cached() {
         return 1
     fi
 }
+
+# Warns once per shell start when the zanvil CLI on PATH does not match $ZANVIL_VERSION: the
+# zsh functions delegate to it, so a stale copy runs silently. `zanvil --version` runs only
+# when the binary (resolved path, mtime) changed; ZANVIL_VERSION is compared on every start.
+_zanvil_cli_version_check() {
+    (( $+commands[zanvil] )) || return 0
+    _zanvil_cached cli-version zanvil --version || return 0
+    local stamp= ver=
+    { read -r stamp; read -r ver } < "$REPLY"
+    ver="v${ver#zanvil }"
+    [[ "$ver" == "$ZANVIL_VERSION" ]] && return 0
+    _ui_msg_warn "zanvil CLI $ver != $ZANVIL_VERSION (${commands[zanvil]:A}): cd ${ZANVIL_DIR:-$HOME/.zanvil}/cli && cargo build --release && cp target/release/zanvil ~/.local/bin/"
+}

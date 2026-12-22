@@ -20,7 +20,13 @@ changé est défait en sortant.
 4. **Refus** : rien n'est chargé, et la question n'est plus posée de la session pour ce fichier.
    `zanvil-trust [chemin]` l'autorise plus tard (par défaut, le fichier du dossier courant) et
    recharge aussitôt.
-5. **Sortie du dossier** : les variables exportées reprennent leur valeur d'avant (une variable
+5. **Inventaire et retrait** : `zanvil-trust --list` liste les chemins autorisés, triés, avec
+   l'empreinte courte et un état : `ok`, `changed` (contenu modifié, une nouvelle autorisation
+   sera demandée) ou `missing` (fichier disparu). `zanvil-untrust [chemin]` retire
+   l'autorisation de ce chemin seulement (une copie identique ailleurs reste autorisée) ; s'il
+   est chargé, la pile est déchargée puis rechargée sans lui, et il n'est plus redemandé de la
+   session. `zanvil-untrust --prune` retire les entrées `changed` et `missing`.
+6. **Sortie du dossier** : les variables exportées reprennent leur valeur d'avant (une variable
    ajoutée est retirée, une variable modifiée comme `PATH` est restaurée) et les fonctions
    définies par le fichier sont supprimées.
 

@@ -94,7 +94,7 @@ Le site (`web/site/`) est un projet Astro Starlight déployé sur GitHub Pages v
 
 ### CLI Rust (cli/)
 
-Binary optionnel `zanvil` qui accelere les commandes lourdes. Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
+Binary optionnel `zanvil` qui accelere les commandes lourdes. Au demarrage (shell interactif), `_zanvil_cli_version_check` (core/cache.zsh) avertit en une ligne si `zanvil --version` differe de `$ZANVIL_VERSION` ; la version est mise en cache via `_zanvil_cached` (chemin resolu + mtime du binaire). Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
 
 Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `sync export|import|diff`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
 
@@ -143,14 +143,14 @@ Un theme controle a la fois le prompt Starship ET les couleurs des commandes zan
 ```
 app-dev=aks-exemple-dev-001
 ```
-Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tui` pour changer ; `--readonly` sur un contexte `ZANVIL_KUBE_PROTECTED`, `k --write` apres `_kube_guard_confirm` du garde kubectl), `zanvil context` (prompt Starship)
+Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tui` pour changer ; `--readonly` sur un contexte `ZANVIL_KUBE_PROTECTED`, `k --write` apres `_kube_guard_confirm` du garde kubectl), `zanvil context` (prompt Starship) ; `zanvil context` lit le kubeconfig lui-meme (serde_yaml, fusion `KUBECONFIG` comme kubectl, repli kubectl si un fichier ne se lit pas) et prend le premier alias du fichier en cas de doublon
 
 `kube_switch` / `kube_ns` travaillent sur une copie privee du kubeconfig effectif (`kubectl config view --flatten --raw` vers `${TMPDIR}/zanvil-kube-$UID/<pid>.<n>`, 0600, dossier 0700) exportee dans le shell courant seul ; supprimee au zshexit, celles des pid morts au changement suivant ; `kube_add` repart des fichiers d'origine. `ZANVIL_KUBE_PER_SHELL=false` : ancien comportement global.
 
 ### .zanvil.local (direnv-like, hierarchique)
 
 Fonctions dans `core/zanvil_local.zsh` (definitions seules) ; `hooks.zsh` enregistre le hook chpwd et charge la pile du dossier de depart.
-Pile = tous les `.zanvil.local` entre `$HOME` (exclu) et `$PWD`, appliques racine -> feuille (l'enfant l'emporte). Trust par sha256 du contenu ET chemin absolu (`.trusted/<sha256>` liste un chemin `${file:A}` par ligne : une copie identique ailleurs redemande ; `project open` autorise la copie du worktree si l'original l'etait), lu une fois, affiche en entier puis `eval` ; refuser un parent coupe les enfants, refus memorise pour la session (`_ZANVIL_LOCAL_DENIED`, par fichier) ; chpwd compare a la derniere pile tentee (`_ZANVIL_LOCAL_WANTED`), donc un enfant refuse ne relance pas les parents a chaque cd. Pile differente au cd -> dechargement complet (variables exportees restaurees ou retirees, fonctions definies supprimees) puis rechargement. Doc de reference : `web/site/src/content/docs/zanvil-local.md` ; exemple `examples/zanvil.local.overthewire.example`.
+Pile = tous les `.zanvil.local` entre `$HOME` (exclu) et `$PWD`, appliques racine -> feuille (l'enfant l'emporte). Trust par sha256 du contenu ET chemin absolu (`.trusted/<sha256>` liste un chemin `${file:A}` par ligne : une copie identique ailleurs redemande ; `project open` autorise la copie du worktree si l'original l'etait), lu une fois, affiche en entier puis `eval` ; refuser un parent coupe les enfants, refus memorise pour la session (`_ZANVIL_LOCAL_DENIED`, par fichier) ; chpwd compare a la derniere pile tentee (`_ZANVIL_LOCAL_WANTED`), donc un enfant refuse ne relance pas les parents a chaque cd. Pile differente au cd -> dechargement complet (variables exportees restaurees ou retirees, fonctions definies supprimees) puis rechargement. `zanvil-trust --list` (ok|changed|missing) ; `zanvil-untrust [chemin|--prune]` retire un seul chemin (un fichier charge est refuse pour la session et la pile rechargee sans lui). Doc de reference : `web/site/src/content/docs/zanvil-local.md` ; exemple `examples/zanvil.local.overthewire.example`.
 
 ## Systeme UI (`core/ui.zsh`)
 

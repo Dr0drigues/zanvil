@@ -106,6 +106,11 @@ if [[ "${ZANVIL_MODULE_ATUIN:-}" == "true" ]] && command -v atuin &>/dev/null; t
 fi
 
 # =======================================================
+# CLI VERSION (stale binary warning, core/cache.zsh)
+# =======================================================
+[[ -o interactive ]] && _zanvil_cli_version_check
+
+# =======================================================
 # BANNIERE DE DEMARRAGE (zanvil)
 # =======================================================
 # Ligne compacte a chaque shell interactif. Opt-out : ZANVIL_STARTUP_BANNER=false
