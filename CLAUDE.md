@@ -34,7 +34,7 @@ Le script `install.sh` installe les dependances via brew/apt/dnf, configure `.zs
 │   ├── commands/       # Commandes zanvil-* (admin, commands, theme, setup, dotfiles)
 │   └── lifecycle/      # Migration, sync, auto-update (auto_update, migrate, sync) ; auto-update en arriere-plan (ff-only de main) + rechargement des shells ouverts au precmd
 ├── modules/            # Features modulaires (init.zsh + completions.zsh par module)
-│   ├── git/            # git_bulk, git_hooks, git_change_author, git_root
+│   ├── git/            # git_bulk, git_hooks (hooks_install --global : core.hooksPath global ~/.config/zanvil/git-hooks, gitleaks + chainage vers les hooks du depot), git_change_author, git_root
 │   ├── gitlab/         # gitlab_logic, pipeline_bulk (guard: ZANVIL_MODULE_GITLAB)
 │   ├── kube/           # kube_config, kube_switch, kube_ns, k (guard: ZANVIL_MODULE_KUBE)
 │   ├── docker/         # docker_utils (guard: ZANVIL_MODULE_DOCKER)
@@ -143,7 +143,9 @@ Un theme controle a la fois le prompt Starship ET les couleurs des commandes zan
 ```
 app-dev=aks-exemple-dev-001
 ```
-Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tui` pour changer), `zanvil context` (prompt Starship)
+Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tui` pour changer ; `--readonly` sur un contexte `ZANVIL_KUBE_PROTECTED`, `k --write` apres `_kube_guard_confirm` du garde kubectl), `zanvil context` (prompt Starship)
+
+`kube_switch` / `kube_ns` travaillent sur une copie privee du kubeconfig effectif (`kubectl config view --flatten --raw` vers `${TMPDIR}/zanvil-kube-$UID/<pid>.<n>`, 0600, dossier 0700) exportee dans le shell courant seul ; supprimee au zshexit, celles des pid morts au changement suivant ; `kube_add` repart des fichiers d'origine. `ZANVIL_KUBE_PER_SHELL=false` : ancien comportement global.
 
 ### .zanvil.local (direnv-like, hierarchique)
 

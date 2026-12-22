@@ -161,7 +161,7 @@ builds) ; la référence ajoutée dans Orca, elle, reste. Pour ouvrir la MR copi
 | `kube_reset` | Remet la config minimale |
 | `kube_switch [context]` | Change de contexte Kubernetes (fzf si sans arg) |
 | `kube_ns [namespace]` | Change de namespace (fzf si sans arg) |
-| `k [alias]` | Lance sofka ou k9s (`ZANVIL_KUBE_TUI`) avec support des alias de contexte |
+| `k [--write] [alias]` | Lance sofka ou k9s (`ZANVIL_KUBE_TUI`) avec support des alias de contexte ; lecture seule sur un contexte protégé, `--write` après confirmation |
 | `kube_tui [sofka\|k9s]` | Choisit la TUI ouverte par `k` et l’écrit dans `config.zsh` |
 | `kube_azure [cluster]` | Récupère credentials Azure AKS |
 | `kube_aws [cluster]` | Récupère credentials AWS EKS |
@@ -268,15 +268,26 @@ get_merch_product -p 1234567 --productpage
 | Commande | Description |
 |----------|-------------|
 | `hooks_install` | Installe tous les hooks standards |
+| `hooks_install --global [--force]` | Hooks globaux (`git config --global core.hooksPath`) : gitleaks dans tous les dépôts |
 | `hooks_list` | Liste les hooks installés |
 | `hooks_remove [hook]` | Supprime un hook |
+| `hooks_remove --global` | Retire les hooks globaux (seulement si `core.hooksPath` est celui de zanvil) |
 | `hooks_enable <hook>` | Active un hook |
 | `hooks_disable <hook>` | Désactive un hook |
 
 Le hook `pre-commit` installé par `hooks_install_precommit` analyse d'abord les changements
 indexés avec [gitleaks](https://github.com/gitleaks/gitleaks), s'il est installé : un secret
 (clé, jeton, `.env`) bloque le commit, avec les valeurs masquées. `git commit --no-verify`
-passe outre.
+passe outre. Sans gitleaks, le hook le signale et laisse passer le commit.
+
+`hooks_install --global` écrit les hooks dans `${XDG_CONFIG_HOME:-~/.config}/zanvil/git-hooks/`
+et y pointe `core.hooksPath` global : chaque dépôt, existant ou cloné plus tard, passe gitleaks au
+commit. Comme `core.hooksPath` masque les hooks propres d'un dépôt, chaque hook client
+(`pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `pre-rebase`, `post-checkout`,
+`post-merge`, `pre-push`) enchaîne ensuite sur celui du dépôt (`.git/hooks/<nom>`) s'il existe :
+rien n'est désactivé en silence. Un autre `core.hooksPath` global déjà en place est refusé, sauf
+`--force`. Un `core.hooksPath` local (husky) l'emporte sur le global : `hooks_list` le signale.
+Avec les hooks globaux actifs, `hooks_install_*`, `hooks_enable`… gèrent les hooks du dépôt.
 
 ## Docker
 

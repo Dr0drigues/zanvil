@@ -374,6 +374,8 @@ kube_add() {
         return 0
     fi
 
+    # Never persist the per-shell copy: add to the files it was made from
+    [[ -n "${_ZANVIL_KUBE_PRIVATE:-}" && "$KUBECONFIG" == "$_ZANVIL_KUBE_PRIVATE" ]] && KUBECONFIG=$_ZANVIL_KUBE_SHARED
     if [[ -n "$KUBECONFIG" ]]; then
         export KUBECONFIG="$KUBECONFIG:$config_file"
     else
@@ -964,6 +966,48 @@ kube_gcp_list() {
 }
 
 # Aide rapide
+# Per-shell context: kube_switch and kube_ns work on a private copy of the effective
+# kubeconfig, so switching in one tab leaves the other tabs (and the shared files) alone.
+# ZANVIL_KUBE_PER_SHELL=false switches the shared kubeconfig, like before.
+_kube_private_dir() {
+    local tmp="${TMPDIR:-/tmp}"
+    print -r -- "${tmp%/}/zanvil-kube-$UID"
+}
+
+_kube_use_private() {
+    [[ "${ZANVIL_KUBE_PER_SHELL:-true}" == false ]] && return 0
+    [[ -n "${_ZANVIL_KUBE_PRIVATE:-}" && "$KUBECONFIG" == "$_ZANVIL_KUBE_PRIVATE" ]] && return 0
+    local dir f pid
+    dir=$(_kube_private_dir)
+    (umask 077; mkdir -p "$dir") || return 1
+    # Never write credentials into a directory someone else could read
+    if [[ ! -O "$dir" ]] || ! chmod 700 "$dir"; then
+        _ui_msg_fail "$dir is not owned by the current user"
+        return 1
+    fi
+    # Copies left by shells that died without running zshexit
+    for f in "$dir"/<->.<->(N); do
+        pid=${${f:t}%%.*}
+        kill -0 "$pid" 2>/dev/null || command rm -f "$f"
+    done
+    # A new file per copy: a .zanvil.local that restores an older KUBECONFIG finds it intact
+    f="$dir/$$.$(( ++_ZANVIL_KUBE_SEQ ))"
+    # --flatten embeds relative cert paths and merges a KUBECONFIG list (first current-context wins)
+    if ! (umask 077; command kubectl config view --flatten --raw >| "$f"); then
+        command rm -f "$f"
+        _ui_msg_fail "Could not copy the kubeconfig"
+        return 1
+    fi
+    typeset -g _ZANVIL_KUBE_SHARED="$KUBECONFIG" _ZANVIL_KUBE_PRIVATE="$f"
+    export KUBECONFIG="$f"
+    autoload -Uz add-zsh-hook
+    add-zsh-hook zshexit _kube_private_cleanup
+}
+
+_kube_private_cleanup() {
+    command rm -f "$(_kube_private_dir)/$$".<->(N)
+}
+
 # Switch rapide de contexte Kubernetes
 # Usage: kube_switch [context]  — interactif sans argument
 kube_switch() {
@@ -1035,6 +1079,7 @@ kube_switch() {
     # Resoudre l'alias si c'en est un
     local resolved=$(_kube_resolve_alias "$target")
 
+    _kube_use_private || return 1
     if kubectl config use-context "$resolved" &>/dev/null; then
         local ns display_name
         ns=$(kubectl config view --minify --output 'jsonpath={..namespace}' 2>/dev/null)
@@ -1104,6 +1149,7 @@ kube_ns() {
         fi
     fi
 
+    _kube_use_private || return 1
     if kubectl config set-context --current --namespace="$target" &>/dev/null; then
         _ui_msg_ok "Namespace: ${_ui_bold}$target${_ui_nc}"
     else
@@ -1124,12 +1170,16 @@ kns() {
 
 # Ouvre la TUI Kubernetes (ZANVIL_KUBE_TUI : sofka par defaut, ou k9s) sur un contexte
 # (avec resolution d'alias). Les deux acceptent --context/--namespace/--all-namespaces.
-# Usage: k [context] [namespace]
+# Usage: k [--write] [context] [namespace]
 #   k              → contexte courant
 #   k app-dev      → app-dev, namespace courant
 #   k app-dev web  → app-dev, namespace web
 #   k app-dev all  → app-dev, tous les namespaces
 k() {
+    # --write anywhere: explicit write access on a protected context
+    local write=false
+    (( ${@[(I)--write]} )) && write=true
+    set -- "${(@)@:#--write}"
     local tui="${ZANVIL_KUBE_TUI:-sofka}"
     if ! command -v "$tui" &>/dev/null; then
         # L'autre outil s'il est la, plutot qu'un echec
@@ -1156,6 +1206,19 @@ k() {
             tui_args+=(--all-namespaces)
         else
             tui_args+=(--namespace "$1")
+        fi
+    fi
+
+    # Protected context (same rule as the kubectl guard): read-only unless k --write is confirmed
+    local ctx
+    ctx=$(_kube_guard_context "${tui_args[@]}")
+    if _kube_guard_protected "$ctx"; then
+        if $write; then
+            _kube_guard_confirm "$ctx" "k --write" || return 1
+            tui_args+=(--write)
+        else
+            tui_args+=(--readonly)
+            print -r -- "${_ui_dim}Read-only on $ctx (k --write for write access)${_ui_nc}" >&2
         fi
     fi
 
@@ -1281,6 +1344,7 @@ Kube Config Manager - Commandes disponibles:
   kube_switch      Switch de contexte Kubernetes (interactif)
   kube_ns          Switch de namespace (interactif)
   k [ctx] [ns]     Ouvre sofka ou k9s (supporte les alias, "all" pour tous ns)
+                   read-only on a protected context, k --write to confirm write access
   kube_tui [outil] Choisit la TUI de k : sofka (defaut) ou k9s
   k9s: Shift-L     Logs formatés (logback) dans less
   k9s: Ctrl-L      Logs interactifs (fzf) — filtrer, copier, Ctrl-R recharge

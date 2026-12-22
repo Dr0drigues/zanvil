@@ -58,7 +58,15 @@ _hooks_cmd() {
     _arguments \
         '1:hook:(${hooks[@]})'
 }
-compdef _hooks_cmd hooks_remove
+_hooks_remove_cmd() {
+    _hooks_cmd
+    compadd -- --global
+}
+_hooks_install_cmd() {
+    _arguments '--global[gitleaks pre-commit for every repo]' '--force[replace another global core.hooksPath]'
+}
+compdef _hooks_remove_cmd hooks_remove
+compdef _hooks_install_cmd hooks_install
 compdef _hooks_cmd hooks_disable
 compdef _hooks_cmd hooks_enable
 compdef _hooks_cmd hooks_edit

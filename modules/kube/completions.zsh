@@ -78,6 +78,7 @@ _k_k9s() {
     fi
 
     _arguments \
+        '--write[write access on a protected context, after confirmation]' \
         '1:context:->ctx' \
         '2:namespace:->ns'
 
