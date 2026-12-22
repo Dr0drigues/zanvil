@@ -1,0 +1,17 @@
+name: Label PR
+
+# pull_request_target runs with the base repo's token, so labels can be set; the
+# labeler never checks out the PR's code, which keeps this safe for forks too.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5

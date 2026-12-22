@@ -1,0 +1,10 @@
+# Labels from the branch name, so release notes (.github/release.yml) sort PRs into
+# categories without anyone labelling them by hand.
+feature:
+  - head-branch: ['^feat/', '^feature/', '^qol/']
+fix:
+  - head-branch: ['^fix/', '^hotfix/']
+docs:
+  - head-branch: ['^docs/']
+chore:
+  - head-branch: ['^chore/', '^ci/', '^refactor/', '^perf/', '^test/']
