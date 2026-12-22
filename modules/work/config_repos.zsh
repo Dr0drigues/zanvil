@@ -272,8 +272,8 @@ _work_cfg_build_plan() {
     done
 
     # 7. branches hors norme. master/main sont candidates a la suppression ;
-    #    tout le reste est conserve. demo-borne porte des config/* vivantes et
-    #    demo-bff une feature/* : une regle « supprimer le hors-norme » les tuerait.
+    #    tout le reste est conserve. demo-app porte des config/* vivantes et
+    #    demo-api une feature/* : une regle « supprimer le hors-norme » les tuerait.
     for b in $branches; do
         (( ${envs[(Ie)$b]} )) && continue
         if [[ "$b" == master || "$b" == main ]]; then
