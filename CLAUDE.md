@@ -94,7 +94,7 @@ Le site (`web/site/`) est un projet Astro Starlight déployé sur GitHub Pages v
 
 ### CLI Rust (cli/)
 
-Binary optionnel `zanvil` qui accelere les commandes lourdes. Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
+Binary optionnel `zanvil` qui accelere les commandes lourdes. Au demarrage (shell interactif), `_zanvil_cli_version_check` (core/cache.zsh) avertit en une ligne si `zanvil --version` differe de `$ZANVIL_VERSION` ; la version est mise en cache via `_zanvil_cached` (chemin resolu + mtime du binaire). Les fonctions zsh delegent au CLI quand disponible, fallback au zsh sinon.
 
 Commandes implementees : `theme list|apply|current`, `doctor`, `audit`, `context`, `modules list|enable|disable`, `sync export|import|diff`, `conflicts`, `es window`, `explore`, `mr-fanout`, `config` (TUI) ; caches : `convert`, `completions`
 
