@@ -28,6 +28,7 @@ _work_fetch_logs() {
         '--to[Fin, heure locale Europe/Paris avec DST auto (YYYY-mm-ddTHH:MM:SS)]:date:' \
         '--search[Recherche TEXT dans .message, restreint la fenetre aux matches]:text:' \
         '--margin[Padding autour des matches --search (defaut: 1m)]:duration:' \
+        '--level[Only these levels, comma separated]:level:_sequence compadd - ERROR WARN INFO DEBUG TRACE' \
         '--target-dir[Repertoire de sortie]:directory:_directories' \
         '--format[Format de sortie]:format:(ndjson json text)' \
         '--yes[Passer le garde-fou volumetrique]' \
@@ -56,7 +57,8 @@ _work_es_count() {
         '--since[Plage relative: Xs/Xm/Xh/Xd]:duration:' \
         '--from[Debut, heure locale Europe/Paris avec DST auto]:date:' \
         '--to[Fin, heure locale Europe/Paris avec DST auto]:date:' \
-        '--search[Phrase a chercher dans .message]:text:'
+        '--search[Phrase a chercher dans .message]:text:' \
+        '--level[Only these levels, comma separated]:level:_sequence compadd - ERROR WARN INFO DEBUG TRACE'
 }
 compdef _work_es_count work_es_count
 
@@ -64,9 +66,19 @@ _work_es_tail() {
     _arguments \
         '--app[Application a suivre]:app:_work_es_cached_apps' \
         '--search[Phrase a chercher dans .message]:text:' \
+        '--level[Only these levels, comma separated]:level:_sequence compadd - ERROR WARN INFO DEBUG TRACE' \
         '--interval[Intervalle de poll en secondes (defaut 5, min 2)]:secondes:(2 5 10 30)'
 }
 compdef _work_es_tail work_es_tail
+
+_work_es_top() {
+    _arguments \
+        '--app[Application]:app:_work_es_cached_apps' \
+        '--since[Window Xs/Xm/Xh/Xd (default 1h)]:duration:(15m 1h 6h 24h)' \
+        '--level[Only these levels, comma separated]:level:_sequence compadd - ERROR WARN INFO DEBUG TRACE' \
+        '--size[Number of messages (default 10)]:size:(10 20 50)'
+}
+compdef _work_es_top work_es_top
 
 _work_config_repo() {
     _arguments \

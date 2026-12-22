@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# --level on work_es_count, work_es_tail and work_fetch_logs adds a `terms` filter on `level`
+# (upper-cased) to the bool query, and nothing without the option. curl is a fake on PATH that
+# logs every request body; work_es_tail polls twice, work_fetch_logs sends two (its volume
+# count and the export).
+name: es-level-filters-count-tail-and-fetch
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/work/elasticsearch.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    ES_URL: "https://es.example.invalid"
+    ES_USER: "case"
+    ES_PASSWORD: "case"
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); mkdir $T/bin
+      cat > $T/bin/curl <<'EOS'
+      #!/bin/sh
+      cat > /dev/null
+      w=
+      while [ $# -gt 0 ]; do
+        [ "$1" = -d ] && printf '%s\n' "$2" >> "$CURL_LOG"
+        [ "$1" = -w ] && w=1
+        shift
+      done
+      printf '{"hits":{"total":{"value":0},"hits":[]},"_scroll_id":"x"}'
+      [ -n "$w" ] && printf '\n200'
+      exit 0
+      EOS
+      chmod +x $T/bin/curl
+      export PATH="$T/bin:$PATH"
+      n=0; sleep() { n=$((n + 1)); (( n >= 2 )) && exit 0; }
+      hits() { tr -d ' \n' < $CURL_LOG | grep -o '{"terms":{"level":\["ERROR","WARN"\]}}' | wc -l | tr -d ' '; rm -f $CURL_LOG; }
+      export CURL_LOG=$T/body.log
+      work_es_count --app api --since 1h --level error,WARN >/dev/null 2>&1; echo "count with: $(hits)"
+      work_es_count --app api --since 1h >/dev/null 2>&1; echo "count without: $(hits)"
+      ( work_es_tail --app api --level Error,warn >/dev/null 2>&1 ); echo "tail with: $(hits)"
+      n=0; ( work_es_tail --app api >/dev/null 2>&1 ); echo "tail without: $(hits)"
+      work_fetch_logs --app api --since 1h --level error,warn --target-dir $T/out >/dev/null 2>&1; echo "fetch with: $(hits)"
+      work_fetch_logs --app api --since 1h --target-dir $T/out >/dev/null 2>&1; echo "fetch without: $(hits)"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    contains: ["count with: 1", "count without: 0", "tail with: 2", "tail without: 0", "fetch with: 2", "fetch without: 0"]

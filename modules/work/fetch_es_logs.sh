@@ -3,7 +3,7 @@
 # (il reprendra ce script comme fondation).
 # Toute évolution doit se faire là-bas puis être resynchronisée ici.
 # Divergence a reporter la-bas : identifiants par `curl --config -` (es_curl) et DELETE du scroll authentifie (#149),
-# es_request (timeout, echec HTTP/curl/corps non JSON fatal), ZANVIL_WORK_ES_INDEX, track_total_hits.
+# es_request (timeout, echec HTTP/curl/corps non JSON fatal), ZANVIL_WORK_ES_INDEX, track_total_hits, --level (terms filter on `level`).
 set -uo pipefail
 
 usage() {
@@ -20,6 +20,7 @@ usage() {
     --search      TEXT         Cherche TEXT dans .message ; restreint l'export à
                                la fenêtre [min, max] des matches (étendue par --margin)
     --margin      DURATION     Padding autour des matches --search (défaut: 1m)
+    --level       LEVEL        Only these levels, comma separated (ex: ERROR,WARN)
     --target-dir  DIR          Répertoire de sortie (défaut: \$SCRIPT_DIR/logs/\$APP)
     --format      FORMAT       Format de sortie: ndjson (défaut), json, text
 
@@ -41,6 +42,7 @@ TARGET_DIR=
 FORMAT=ndjson
 SEARCH=
 MARGIN=1m
+LEVEL=
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -50,6 +52,7 @@ while [[ $# -gt 0 ]]; do
     --since)      SINCE="$2";      shift 2 ;;
     --search)     SEARCH="$2";     shift 2 ;;
     --margin)     MARGIN="$2";     shift 2 ;;
+    --level)      LEVEL="$2";      shift 2 ;;
     --target-dir) TARGET_DIR="$2"; shift 2 ;;
     --format)     FORMAT="$2";     shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -190,6 +193,14 @@ if [[ -n "$SEARCH" ]]; then
   }
 fi
 
+# Same clause as _work_es_level_clause: upper case (stored form), letters and digits only.
+LEVEL_CLAUSE=
+if [[ -n "$LEVEL" ]]; then
+  LEVEL_LIST=$(printf '%s' "$LEVEL" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9,' \
+    | sed 's/,,*/,/g; s/^,//; s/,$//; s/,/","/g')
+  [[ -n "$LEVEL_LIST" ]] && LEVEL_CLAUSE=", { \"terms\": { \"level\": [\"$LEVEL_LIST\"] }}"
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Voir le commentaire de `_work_es_url` dans elasticsearch.zsh : le nom d hote d un
 # service interne n a rien a faire en dur dans un depot public, et la convention du
@@ -268,6 +279,7 @@ echo "Index:  $INDEX"
 echo "Plage:  $RANGE_DISPLAY"
 echo "  UTC:  $GTE -> $LTE"
 echo "Format: $FORMAT"
+[[ -n "$LEVEL" ]] && echo "Level:  $LEVEL"
 echo "Dir:    $BATCHES_DIR"
 echo ""
 
@@ -288,7 +300,7 @@ if [[ -n "$SEARCH" ]]; then
           \"must\": [
             { \"term\": { \"application\": \"$APP\" }},
             { \"range\": { \"@timestamp\": { \"gte\": \"$GTE\", \"lte\": \"$LTE\" }}},
-            { \"match_phrase\": { \"message\": \"$SEARCH_ESC\" }}
+            { \"match_phrase\": { \"message\": \"$SEARCH_ESC\" }}$LEVEL_CLAUSE
           ]
         }
       },
@@ -337,7 +349,7 @@ response=$(es_request "$ES_URL/$INDEX/_search?scroll=5m" \
           { \"range\": { \"@timestamp\": {
               \"gte\": \"$GTE\",
               \"lte\": \"$LTE\"
-          }}}
+          }}}$LEVEL_CLAUSE
         ],
         \"should\": [
           { \"term\": { \"logger\": \"auditLog\" }},
