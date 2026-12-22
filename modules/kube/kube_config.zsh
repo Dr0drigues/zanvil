@@ -374,6 +374,8 @@ kube_add() {
         return 0
     fi
 
+    # Never persist the per-shell copy: add to the files it was made from
+    [[ -n "${_ZANVIL_KUBE_PRIVATE:-}" && "$KUBECONFIG" == "$_ZANVIL_KUBE_PRIVATE" ]] && KUBECONFIG=$_ZANVIL_KUBE_SHARED
     if [[ -n "$KUBECONFIG" ]]; then
         export KUBECONFIG="$KUBECONFIG:$config_file"
     else
@@ -964,6 +966,48 @@ kube_gcp_list() {
 }
 
 # Aide rapide
+# Per-shell context: kube_switch and kube_ns work on a private copy of the effective
+# kubeconfig, so switching in one tab leaves the other tabs (and the shared files) alone.
+# ZANVIL_KUBE_PER_SHELL=false switches the shared kubeconfig, like before.
+_kube_private_dir() {
+    local tmp="${TMPDIR:-/tmp}"
+    print -r -- "${tmp%/}/zanvil-kube-$UID"
+}
+
+_kube_use_private() {
+    [[ "${ZANVIL_KUBE_PER_SHELL:-true}" == false ]] && return 0
+    [[ -n "${_ZANVIL_KUBE_PRIVATE:-}" && "$KUBECONFIG" == "$_ZANVIL_KUBE_PRIVATE" ]] && return 0
+    local dir f pid
+    dir=$(_kube_private_dir)
+    (umask 077; mkdir -p "$dir") || return 1
+    # Never write credentials into a directory someone else could read
+    if [[ ! -O "$dir" ]] || ! chmod 700 "$dir"; then
+        _ui_msg_fail "$dir is not owned by the current user"
+        return 1
+    fi
+    # Copies left by shells that died without running zshexit
+    for f in "$dir"/<->.<->(N); do
+        pid=${${f:t}%%.*}
+        kill -0 "$pid" 2>/dev/null || command rm -f "$f"
+    done
+    # A new file per copy: a .zanvil.local that restores an older KUBECONFIG finds it intact
+    f="$dir/$$.$(( ++_ZANVIL_KUBE_SEQ ))"
+    # --flatten embeds relative cert paths and merges a KUBECONFIG list (first current-context wins)
+    if ! (umask 077; command kubectl config view --flatten --raw >| "$f"); then
+        command rm -f "$f"
+        _ui_msg_fail "Could not copy the kubeconfig"
+        return 1
+    fi
+    typeset -g _ZANVIL_KUBE_SHARED="$KUBECONFIG" _ZANVIL_KUBE_PRIVATE="$f"
+    export KUBECONFIG="$f"
+    autoload -Uz add-zsh-hook
+    add-zsh-hook zshexit _kube_private_cleanup
+}
+
+_kube_private_cleanup() {
+    command rm -f "$(_kube_private_dir)/$$".<->(N)
+}
+
 # Switch rapide de contexte Kubernetes
 # Usage: kube_switch [context]  — interactif sans argument
 kube_switch() {
@@ -1035,6 +1079,7 @@ kube_switch() {
     # Resoudre l'alias si c'en est un
     local resolved=$(_kube_resolve_alias "$target")
 
+    _kube_use_private || return 1
     if kubectl config use-context "$resolved" &>/dev/null; then
         local ns display_name
         ns=$(kubectl config view --minify --output 'jsonpath={..namespace}' 2>/dev/null)
@@ -1104,6 +1149,7 @@ kube_ns() {
         fi
     fi
 
+    _kube_use_private || return 1
     if kubectl config set-context --current --namespace="$target" &>/dev/null; then
         _ui_msg_ok "Namespace: ${_ui_bold}$target${_ui_nc}"
     else

@@ -145,6 +145,8 @@ app-dev=aks-exemple-dev-001
 ```
 Utilise par : `kube_switch`, `k` (sofka ou k9s selon `ZANVIL_KUBE_TUI`, `kube_tui` pour changer), `zanvil context` (prompt Starship)
 
+`kube_switch` / `kube_ns` travaillent sur une copie privee du kubeconfig effectif (`kubectl config view --flatten --raw` vers `${TMPDIR}/zanvil-kube-$UID/<pid>.<n>`, 0600, dossier 0700) exportee dans le shell courant seul ; supprimee au zshexit, celles des pid morts au changement suivant ; `kube_add` repart des fichiers d'origine. `ZANVIL_KUBE_PER_SHELL=false` : ancien comportement global.
+
 ### .zanvil.local (direnv-like, hierarchique)
 
 Fonctions dans `core/zanvil_local.zsh` (definitions seules) ; `hooks.zsh` enregistre le hook chpwd et charge la pile du dossier de depart.

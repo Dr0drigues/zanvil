@@ -27,6 +27,23 @@ k app-dev default       # sofka ou k9s sur un contexte et un namespace
 k app-dev all           # tous les namespaces
 ```
 
+## Un contexte par onglet
+
+`kube_switch` et `kube_ns` ne changent que le shell courant : au premier changement, le
+kubeconfig effectif (toute la liste `KUBECONFIG`, fusionnée par `kubectl config view --flatten`)
+est copié dans `${TMPDIR:-/tmp}/zanvil-kube-$UID/<pid>.<n>` (fichier 0600, dossier 0700) et
+`KUBECONFIG` pointe sur cette copie, dans ce shell seulement. Basculer sur la prod dans un onglet
+laisse les autres où ils étaient ; un nouvel onglet part du kubeconfig partagé, inchangé. La copie
+est supprimée à la sortie du shell, celles des shells morts au changement suivant. `kubectl`, le
+garde ci-dessous, `k` et le prompt Starship lisent tous `KUBECONFIG`, donc la copie.
+
+`kube_add` ajoute aux fichiers d'origine, pas à la copie (la sélection enregistrée ne pointe
+jamais vers un fichier temporaire) ; le contexte revient alors à celui des fichiers partagés.
+
+```zsh
+ZANVIL_KUBE_PER_SHELL=false   # ancien comportement : le changement vaut pour tous les onglets
+```
+
 ## Contextes protégés
 
 Sur un contexte protégé, une commande `kubectl` qui modifie le cluster (`apply`, `create`,
