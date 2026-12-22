@@ -10,17 +10,27 @@ pass=0 fail=0
 check() { if [[ "$2" == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1)); else printf '  FAIL %s\n       attendu : %s\n       obtenu  : %s\n' "$1" "$2" "$3"; fail=$((fail+1)); fi; }
 
 hook=$(sed -n '/^# Hook auto dark\/light au startup/,/^fi$/p' "$ROOT/core/commands/theme.zsh")
+# The fake theme holds the lock until WAIT_FOR shells have started (10 s at most), then
+# 0.5 s more for the last one to reach mkdir. A fixed sleep made the 3-shell check depend
+# on how fast a busy CI runner starts zsh: a late shell found the lock already released.
 auto() {
     zsh -f -c "
+        print >> '$T/started'
         ZANVIL_DIR='$T'; ZANVIL_THEME_LIGHT=clair; ZANVIL_THEME_DARK=sombre
-        zanvil-theme() { print x >> '$T/calls'; sleep \${SLOW:-0}; }
+        zanvil-theme() {
+            print x >> '$T/calls'
+            local i; for i in {1..100}; do
+                (( \$(wc -l < '$T/started') >= \${WAIT_FOR:-0} )) && break; sleep 0.1
+            done
+            sleep 0.5
+        }
         _zanvil_detect_appearance() { echo dark; }
         $hook"
 }
 
 echo "theme automatique"
-: > "$T/calls"
-for i in 1 2 3; do SLOW=1 auto & done; wait
+: > "$T/calls"; : > "$T/started"
+for i in 1 2 3; do WAIT_FOR=3 auto & done; wait
 check "trois shells ensemble : un seul applique" "1" "$(wc -l < "$T/calls" | tr -d ' ')"
 check "verrou libere" "absent" "$([[ -d $T/.theme.lock ]] && echo present || echo absent)"
 : > "$T/calls"; mkdir "$T/.theme.lock"; auto
