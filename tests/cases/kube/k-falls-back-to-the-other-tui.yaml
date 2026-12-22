@@ -4,7 +4,7 @@ name: k-falls-back-to-the-other-tui
 weight: 5
 setup:
   shell: zsh
-  source: ["core/ui.zsh", "modules/kube/kube_config.zsh"]
+  source: ["core/ui.zsh", "modules/kube/kube_config.zsh", "modules/kube/kube_guard.zsh"]
   call: ["eval", "k app-dev all"]
   env:
     ZANVIL_MODULE_KUBE: "true"

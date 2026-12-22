@@ -62,30 +62,41 @@ _kube_guard_context() {
     command kubectl config current-context "${kc[@]}" 2>/dev/null
 }
 
-kubectl() {
+# Usage : _kube_guard_protected <context> ; code 0 si le contexte est protege
+_kube_guard_protected() {
     local pattern="${ZANVIL_KUBE_PROTECTED-*prod*|*prd*}"
-    if [[ -n "$pattern" ]] && _kube_guard_needed "$@"; then
-        local ctx alias_name="" line answer
+    [[ -n "$pattern" && -n "$1" && "$1" == ${~pattern} ]]
+}
+
+# Usage : _kube_guard_confirm <context> <commande affichee> ; code 0 si le nom est retape
+_kube_guard_confirm() {
+    local ctx="$1" alias_name="" line answer
+    # Alias court accepte en plus du nom complet
+    if [[ -r "$HOME/.kube/.context_aliases" ]]; then
+        for line in "${(@f)$(<"$HOME/.kube/.context_aliases")}"; do
+            [[ "${line#*=}" == "$ctx" ]] && { alias_name=${line%%=*}; break; }
+        done
+    fi
+    if ! { true <"$_KUBE_GUARD_TTY"; } 2>/dev/null; then
+        _ui_msg_fail "Contexte protege ($ctx) et aucun terminal pour confirmer : refuse." >&2
+        return 1
+    fi
+    _ui_msg_warn "Contexte protege : $ctx" >&2
+    printf "Retapez le nom du contexte%s pour confirmer « %s » : " \
+        "${alias_name:+ (ou $alias_name)}" "$2" >&2
+    read -r answer <"$_KUBE_GUARD_TTY"
+    if [[ -z "$answer" || ( "$answer" != "$ctx" && "$answer" != "$alias_name" ) ]]; then
+        _ui_msg_info "Annule" >&2
+        return 1
+    fi
+}
+
+kubectl() {
+    if [[ -n "${ZANVIL_KUBE_PROTECTED-*prod*|*prd*}" ]] && _kube_guard_needed "$@"; then
+        local ctx
         ctx=$(_kube_guard_context "$@")
-        if [[ -n "$ctx" && "$ctx" == ${~pattern} ]]; then
-            # Alias court accepte en plus du nom complet
-            if [[ -r "$HOME/.kube/.context_aliases" ]]; then
-                for line in "${(@f)$(<"$HOME/.kube/.context_aliases")}"; do
-                    [[ "${line#*=}" == "$ctx" ]] && { alias_name=${line%%=*}; break; }
-                done
-            fi
-            if ! { true <"$_KUBE_GUARD_TTY"; } 2>/dev/null; then
-                _ui_msg_fail "Contexte protege ($ctx) et aucun terminal pour confirmer : refuse." >&2
-                return 1
-            fi
-            _ui_msg_warn "Contexte protege : $ctx" >&2
-            printf "Retapez le nom du contexte%s pour confirmer « kubectl %s » : " \
-                "${alias_name:+ (ou $alias_name)}" "$*" >&2
-            read -r answer <"$_KUBE_GUARD_TTY"
-            if [[ -z "$answer" || ( "$answer" != "$ctx" && "$answer" != "$alias_name" ) ]]; then
-                _ui_msg_info "Annule" >&2
-                return 1
-            fi
+        if _kube_guard_protected "$ctx"; then
+            _kube_guard_confirm "$ctx" "kubectl $*" || return 1
         fi
     fi
     if [[ -t 1 ]] && (( $+commands[kubecolor] )); then

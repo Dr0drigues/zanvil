@@ -1170,12 +1170,16 @@ kns() {
 
 # Ouvre la TUI Kubernetes (ZANVIL_KUBE_TUI : sofka par defaut, ou k9s) sur un contexte
 # (avec resolution d'alias). Les deux acceptent --context/--namespace/--all-namespaces.
-# Usage: k [context] [namespace]
+# Usage: k [--write] [context] [namespace]
 #   k              → contexte courant
 #   k app-dev      → app-dev, namespace courant
 #   k app-dev web  → app-dev, namespace web
 #   k app-dev all  → app-dev, tous les namespaces
 k() {
+    # --write anywhere: explicit write access on a protected context
+    local write=false
+    (( ${@[(I)--write]} )) && write=true
+    set -- "${(@)@:#--write}"
     local tui="${ZANVIL_KUBE_TUI:-sofka}"
     if ! command -v "$tui" &>/dev/null; then
         # L'autre outil s'il est la, plutot qu'un echec
@@ -1202,6 +1206,19 @@ k() {
             tui_args+=(--all-namespaces)
         else
             tui_args+=(--namespace "$1")
+        fi
+    fi
+
+    # Protected context (same rule as the kubectl guard): read-only unless k --write is confirmed
+    local ctx
+    ctx=$(_kube_guard_context "${tui_args[@]}")
+    if _kube_guard_protected "$ctx"; then
+        if $write; then
+            _kube_guard_confirm "$ctx" "k --write" || return 1
+            tui_args+=(--write)
+        else
+            tui_args+=(--readonly)
+            print -r -- "${_ui_dim}Read-only on $ctx (k --write for write access)${_ui_nc}" >&2
         fi
     fi
 
@@ -1327,6 +1344,7 @@ Kube Config Manager - Commandes disponibles:
   kube_switch      Switch de contexte Kubernetes (interactif)
   kube_ns          Switch de namespace (interactif)
   k [ctx] [ns]     Ouvre sofka ou k9s (supporte les alias, "all" pour tous ns)
+                   read-only on a protected context, k --write to confirm write access
   kube_tui [outil] Choisit la TUI de k : sofka (defaut) ou k9s
   k9s: Shift-L     Logs formatés (logback) dans less
   k9s: Ctrl-L      Logs interactifs (fzf) — filtrer, copier, Ctrl-R recharge

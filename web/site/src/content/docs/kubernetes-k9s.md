@@ -60,6 +60,16 @@ Sans terminal pour répondre, la commande est refusée. Le garde ne vaut que pou
 dans le shell : un script appelle le vrai binaire. Si [kubecolor](https://github.com/kubecolor/kubecolor)
 est installé, la sortie est colorée quand elle va vers un terminal.
 
+`k` suit la même règle : sur un contexte protégé (celui passé en argument, sinon le contexte
+courant du shell), sofka ou k9s s'ouvre avec `--readonly`, et une ligne le rappelle. Pour écrire
+quand même, `k --write` demande de retaper le nom du contexte (refusé sans terminal) puis lance la
+TUI avec `--write`. Sur un contexte non protégé, rien ne change et `--write` est ignoré.
+
+```bash
+k app-prd           # lecture seule
+k --write app-prd   # confirmation, puis écriture
+```
+
 ## Déployer les plugins
 
 ```bash
