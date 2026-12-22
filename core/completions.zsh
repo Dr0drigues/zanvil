@@ -154,8 +154,10 @@ _zanvil_migrate() {
 }
 compdef _zanvil_migrate zanvil-migrate
 
-_zanvil_trust() { _arguments '1:fichier .zanvil.local:_files' }
+_zanvil_trust() { _arguments '(1)--list[List trusted files and their status]' '1:fichier .zanvil.local:_files' }
 compdef _zanvil_trust zanvil-trust
+_zanvil_untrust() { _arguments '(1)--prune[Drop missing or changed files]' '1:fichier .zanvil.local:_files' }
+compdef _zanvil_untrust zanvil-untrust
 
 # Commandes sans argument : rien a proposer (et pas des noms de fichiers).
 compdef _nothing zanvil-backup zanvil-config-reset zanvil-doctor-conflicts zanvil-audit zanvil-audit-fix zanvil-update

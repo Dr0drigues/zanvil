@@ -25,7 +25,8 @@ description: Toutes les commandes zanvil (zanvil-*) et le CLI Rust
 | `zanvil-update` | Force la mise à jour |
 | `zanvil-migrate [--list\|--status]` | Applique les migrations de configuration en attente |
 | `zanvil-sync export\|import\|diff [fichier]` | Exporte ou importe la config portable (modules, thème, plugins, mise à jour) en JSON, sans secrets ; `diff` compare avec un export |
-| `zanvil-trust` | Autorise le `.zanvil.local` du dossier courant |
+| `zanvil-trust [--list]` | Autorise le `.zanvil.local` du dossier courant ; `--list` liste les fichiers autorisés et leur état |
+| `zanvil-untrust [chemin\|--prune]` | Retire l'autorisation d'un `.zanvil.local` ; `--prune` retire les fichiers modifiés ou disparus |
 | `zanvil-help` | Affiche l'aide (format tableau) |
 | `zanvil-modules list` | Liste les modules disponibles et leur statut |
 | `zanvil-modules enable <nom>` | Active un module |

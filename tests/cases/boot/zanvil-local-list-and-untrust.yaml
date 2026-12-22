@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# zanvil-trust --list shows each trusted path with its status (ok, changed, missing);
+# zanvil-untrust withdraws one path only (an identical copy stays trusted) and unloads it
+# when loaded, keeping its parents; --prune drops the changed and missing entries.
+name: zanvil-local-list-and-untrust
+weight: 9
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "core/zanvil_local.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+  call:
+    - "eval"
+    - |
+      w=$(mktemp -d); w=${w:A}; _ZANVIL_LOCAL_TRUST_DIR=$w/trust
+      autoload -Uz add-zsh-hook; add-zsh-hook chpwd _zanvil_local_chpwd
+      mkdir -p $w/ok $w/same $w/chg $w/gone $w/p/kid
+      print 'export ZL_A=1' > $w/ok/.zanvil.local; cp $w/ok/.zanvil.local $w/same/
+      print 'export ZL_C=1' > $w/chg/.zanvil.local; print 'x=1' > $w/gone/.zanvil.local
+      print 'export ZL_P=1' > $w/p/.zanvil.local; print 'export ZL_K=1' > $w/p/kid/.zanvil.local
+      for d in ok same chg gone p p/kid; do zanvil-trust $w/$d/.zanvil.local >/dev/null; done
+      print 'export ZL_C=2' > $w/chg/.zanvil.local; rm $w/gone/.zanvil.local
+      list() { zanvil-trust --list | sed $'s/\e\\[[0-9;]*m//g' | sed "s|$w/||" }
+      list | sed 's/  [0-9a-f]*  / /' | sed 's/^/list: /'
+      cd $w/p/kid >/dev/null; zanvil-untrust </dev/null >/dev/null
+      echo "after untrust: parent=${ZL_P-absent} kid=${ZL_K-absent}"
+      zanvil-untrust $w/ok/.zanvil.local >/dev/null
+      list | grep -c 'same/.zanvil.local  .*ok' | sed 's/^/copy still trusted=/'
+      zanvil-untrust --prune >/dev/null
+      echo "left: $(list | sed 's/  .*//' | tr '\n' ' ')"
+      cd /; rm -rf $w
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains:
+      - "list: chg/.zanvil.local changed"
+      - "list: gone/.zanvil.local missing"
+      - "list: ok/.zanvil.local ok"
+      - "after untrust: parent=1 kid=absent"
+      - "copy still trusted=1"
+      - "left: p/.zanvil.local same/.zanvil.local "
