@@ -221,12 +221,15 @@ l'environnement — voir `env.d/` et le chiffrement sops.
 | `work_es_apps [plage]` | Applications par volume sur la plage (défaut `24h`), avec cache d'une heure |
 | `work_es_count <app>` | Compte les événements, avec la fenêtre temporelle observée |
 | `work_es_tail <app>` | Derniers événements d'une application |
+| `work_es_top --app <app>` | Messages les plus fréquents et leur nombre (`--since`, défaut `1h` ; `--level` ; `--size`, défaut `10`) |
 | `work_es_query [METHODE] <chemin>` | Requête brute, corps sur `stdin` avec `-` |
 | `work_fetch_logs` | Récupère les logs d'une application vers un fichier |
 
 Les plages s'écrivent `Xs`, `Xm`, `Xh` ou `Xd`. `work_es_apps --refresh` ignore le cache.
 `work_es_count`, `work_es_tail` et `work_fetch_logs` acceptent `--level ERROR` ou une liste
 (`--level error,warn`) : seuls ces niveaux sont gardés, en majuscules quelle que soit la casse saisie.
+`work_es_top` agrège sur `ZANVIL_WORK_ES_MESSAGE_FIELD` (défaut `message.keyword`), un champ
+`keyword` du message : à changer si l'index le nomme autrement.
 
 ## Explorateur (module work)
 

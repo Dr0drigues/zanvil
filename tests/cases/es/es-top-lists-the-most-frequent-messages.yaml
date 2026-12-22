@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Dr0drigues/gaveldrop/main/docs/case.schema.json
+#
+# work_es_top answers "what is going wrong right now" without an export: a terms aggregation
+# on the message keyword field, filtered on the app, the window and --level, printed as a
+# count + message table in the order Elasticsearch ranked it. curl is a fake on PATH that logs
+# the request body and serves an aggregation.
+name: es-top-lists-the-most-frequent-messages
+weight: 6
+setup:
+  shell: zsh
+  source: ["core/ui.zsh", "modules/work/elasticsearch.zsh"]
+  env:
+    ZANVIL_DIR: "$GAVELDROP_PROJECT"
+    ES_URL: "https://es.example.invalid"
+    ES_USER: "case"
+    ES_PASSWORD: "case"
+    COLUMNS: "40"
+  call:
+    - "eval"
+    - |
+      T=$(mktemp -d); mkdir $T/bin
+      cat > $T/bin/curl <<'EOS'
+      #!/bin/sh
+      cat > /dev/null
+      while [ $# -gt 0 ]; do [ "$1" = -d ] && printf '%s\n' "$2" >> "$CURL_LOG"; shift; done
+      printf '{"aggregations":{"top":{"buckets":[{"key":"Timeout calling stock","doc_count":412},{"key":"Null cart id","doc_count":7},{"key":"A message far too long to fit in forty columns","doc_count":3}]}}}\n200'
+      EOS
+      chmod +x $T/bin/curl
+      export PATH="$T/bin:$PATH" CURL_LOG=$T/body.log
+      work_es_top --app api --level error --size 3 | grep -v -e App -e Level -e Window
+      tr -d ' \n' < $T/body.log > $T/flat
+      echo "app: $(grep -c '{"term":{"application":"api"}}' $T/flat)"
+      echo "range: $(grep -c '"range":{"@timestamp":{"gte":"[^"]*","lte":"[^"]*"}}' $T/flat)"
+      echo "size: $(grep -c '"terms":{"field":"message.keyword","size":3}' $T/flat)"
+      echo "level: $(grep -c '{"terms":{"level":\["ERROR"\]}}' $T/flat)"
+      rm -rf $T
+expect:
+  exit_code: 0
+  stdout:
+    ignore_ansi: true
+    contains:
+      - "     412  Timeout calling stock\n       7  Null cart id\n       3  A message far too long to fit \n"
+      - "app: 1"
+      - "range: 1"
+      - "size: 1"
+      - "level: 1"
+    absent: ["forty"]

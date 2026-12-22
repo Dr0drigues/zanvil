@@ -486,6 +486,68 @@ work_es_count() {
     return 0
 }
 
+# Most frequent messages of an app over a window, with their counts.
+# Usage: work_es_top --app APP [--since X] [--level L] [--size N]   (defaults: 1h, 10)
+# Aggregates on ZANVIL_WORK_ES_MESSAGE_FIELD (default message.keyword): a terms aggregation
+# needs a keyword field, and `message` itself is the analysed text that --search matches.
+work_es_top() {
+    emulate -L zsh
+    _work_es_require || return 1
+
+    local app="" since="1h" level="" size=10
+    while (( $# > 0 )); do
+        case "$1" in
+            --app)   app="${2:-}" ;;
+            --since) since="${2:-}" ;;
+            --level) level="${2:-}" ;;
+            --size)  size="${2:-}" ;;
+            *) _ui_msg_fail "Unknown option: $1"; return 1 ;;
+        esac
+        if (( $# >= 2 )); then shift 2; else shift; fi
+    done
+    if [[ -z "$app" ]]; then
+        _ui_msg_fail "usage: work_es_top --app APP [--since X] [--level L] [--size N]"
+        return 1
+    fi
+    if [[ "$size" != <-> ]] || (( size < 1 )); then
+        _ui_msg_fail "--size must be a positive integer"
+        return 1
+    fi
+    _work_es_window "$since" "" "" || return 1
+
+    local app_esc="${app//\\/\\\\}"
+    app_esc="${app_esc//\"/\\\"}"
+    local field="${ZANVIL_WORK_ES_MESSAGE_FIELD:-message.keyword}"
+    local resp
+    resp=$(_work_es_json POST "$(_work_es_index)/_search" "{
+      \"size\": 0,
+      \"query\": { \"bool\": { \"must\": [
+        { \"term\": { \"application\": \"$app_esc\" }},
+        { \"range\": { \"@timestamp\": { \"gte\": \"$_work_es_gte\", \"lte\": \"$_work_es_lte\" }}}$(_work_es_level_clause "$level")
+      ]}},
+      \"aggs\": { \"top\": { \"terms\": { \"field\": \"$field\", \"size\": $size }}}
+    }") || {
+        _ui_msg_fail "ES request failed: ${_work_es_last_error:-unknown cause} (field: $field, see ZANVIL_WORK_ES_MESSAGE_FIELD)"
+        return 1
+    }
+
+    _ui_section "App" "$app"
+    [[ -n "$level" ]] && _ui_section "Level" "${level:u}"
+    _ui_section "Window" "$_work_es_display"
+    local -a rows
+    rows=(${(f)"$(print -r -- "$resp" \
+        | jq -r '.aggregations.top.buckets[]? | "\(.doc_count)\t\(.key | tostring | gsub("[\r\n\t]+"; " "))"' 2>/dev/null)"})
+    if (( ! ${#rows} )); then
+        _ui_msg_info "No message in this window"
+        return 0
+    fi
+    local width=${COLUMNS:-120} row
+    [[ "$width" == <-> ]] && (( width >= 20 )) || width=120
+    for row in "${rows[@]}"; do
+        printf "${_ui_bold}%8s${_ui_nc}  %s\n" "${row%%$'\t'*}" "${${row#*$'\t'}[1,width-10]}"
+    done
+}
+
 # Volet Elasticsearch de work_status. Toujours non bloquant:
 # hors contexte work -> "hors reseau", echec requete -> "injoignable"/"n/a".
 _work_es_status_section() {

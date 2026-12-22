@@ -71,6 +71,15 @@ _work_es_tail() {
 }
 compdef _work_es_tail work_es_tail
 
+_work_es_top() {
+    _arguments \
+        '--app[Application]:app:_work_es_cached_apps' \
+        '--since[Window Xs/Xm/Xh/Xd (default 1h)]:duration:(15m 1h 6h 24h)' \
+        '--level[Only these levels, comma separated]:level:_sequence compadd - ERROR WARN INFO DEBUG TRACE' \
+        '--size[Number of messages (default 10)]:size:(10 20 50)'
+}
+compdef _work_es_top work_es_top
+
 _work_config_repo() {
     _arguments \
         '--bu[Business unit]:bu:(blg edt udb tsc shared)' \
