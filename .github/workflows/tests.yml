@@ -5,6 +5,8 @@ on:
     branches: [main, develop, 'feature/**']
   pull_request:
     branches: [main, develop]
+  # Full matrix (macOS included) on demand, e.g. for a change that only matters on macOS.
+  workflow_dispatch:
 
 jobs:
   smoke-test:
@@ -12,7 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runners often stay queued until GitHub cancels the job (5 times on
+        # 2026-12-21), which held every PR. Pull requests run on Ubuntu; pushes to main
+        # and manual runs keep macOS.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
 
     steps:
       - name: Checkout
@@ -91,7 +96,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runners often stay queued until GitHub cancels the job (5 times on
+        # 2026-12-21), which held every PR. Pull requests run on Ubuntu; pushes to main
+        # and manual runs keep macOS.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
 
     steps:
       - name: Checkout
@@ -130,7 +138,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runners often stay queued until GitHub cancels the job (5 times on
+        # 2026-12-21), which held every PR. Pull requests run on Ubuntu; pushes to main
+        # and manual runs keep macOS.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
 
     steps:
       - name: Checkout
